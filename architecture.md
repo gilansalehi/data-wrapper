@@ -274,7 +274,8 @@ Docs state React's rule plainly: reassign, don't mutate.
 
 Each step keeps `bun run review` green and lands the docs that become true.
 
-1. **Address + resolver + event model (G1–G3a).** Smallest, purely internal, unblocks
+1. **Address + resolver + event model (G1–G3a).** *Implemented in ticket 031
+   (2026-10-20); closed once `bun run review` and the browser pass are green.* Smallest, purely internal, unblocks
    everything that reads bindings.
 2. **Owner tree (G4–G6).** Fixes two reasoned bugs; prerequisite for the
    extensibility lock.

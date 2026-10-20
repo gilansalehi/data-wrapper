@@ -139,20 +139,24 @@ Supported event modifiers are query params:
 - `?stop` calls `event.stopPropagation()`.
 - `?immediate` calls `event.stopImmediatePropagation()`.
 
-The handler always receives a `CustomEvent`, never the raw native event
-directly, whether the path matches an exported function or not. If the path
-names an exported function, the component runtime invokes that function
-with the `CustomEvent`. If there is no matching function, the same
-`CustomEvent` is dispatched as a bubbling DOM event with the assigned path as
-the event name. This is useful for child-to-parent signaling, but it also
-means a misspelled action name fails silently instead of throwing — double-
-check action names against their exports.
+The action is the event's default action. When the native event fires,
+data-wrapper dispatches a bubbling, cancelable `CustomEvent` named after the
+action path from the element, then calls the action with that `CustomEvent`
+unless a listener above called `preventDefault()` on it. Many listeners can
+observe; exactly one action runs. The handler never receives the raw native
+event directly.
+
+The action path resolves like any binding (nearest row, outer rows, component
+instance, module), so `@click="./toggle"` calls a function on the row item.
+If the path doesn't resolve to a function, nothing runs but the event is
+still dispatched — child-to-parent signaling
+(`<data-wrapper src="picker.html" @picked="choose">`). A console warning names
+the binding at wake, so a misspelled action is visible.
 
 The CustomEvent detail contains:
 
 - `originalEvent`: the original DOM event.
 - `path`: the assigned action path.
-- `isRel`: whether the path was relative.
 - `item`: the nearest `*list` row item, when inside a row.
 
 ```js

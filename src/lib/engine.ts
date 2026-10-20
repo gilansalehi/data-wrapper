@@ -1,4 +1,5 @@
-import { p, on, emit, readPath, cloneTemplate, type Off, type pURL } from './utils.ts';
+import { p, on, readPath, cloneTemplate, type Off, type pURL } from './utils.ts';
+import { action } from './component.ts';
 
 // --- types -------------------------------------------------------------------
 
@@ -17,8 +18,11 @@ export type BindingContext = {
     unsubs:  Off[];
 };
 
+// `read` is the bound value: a function export is called to compute it. `ref`
+// is the binding itself, uncalled — what `@` needs to find an action.
 export type Source = {
     read:      ()        => unknown;
+    ref:       ()        => unknown;
     subscribe: (cb: Sub) => Off;
 };
 
@@ -28,9 +32,7 @@ export type SourceScope = {
 };
 
 export type ComponentBindingRuntime = SourceScope & {
-    has:            (name: string) => boolean;
-    activateAction: (name: string) => Off | null;
-    destroy:        () => void;
+    destroy: () => void;
 };
 
 export type Wrapper = HTMLElement & {
@@ -43,7 +45,6 @@ export type Wrapper = HTMLElement & {
 export type DispatchDetail = {
     originalEvent: Event;
     path:          string;
-    isRel:         boolean;
     item?:         Item;
 };
 
@@ -67,17 +68,12 @@ const childContext = (parent: BindingContext, row: Row): BindingContext =>
 const blockContext = (parent: BindingContext, unsubs: Off[]): BindingContext =>
     ({ wrapper: parent.wrapper, scope: null, parent, unsubs });
 
-const nearestItemScope = (ctx: BindingContext): SourceScope | null => {
-    for (let c: BindingContext | null = ctx; c; c = c.parent)
-        if (c.scope?.item) return c.scope;
-    return null;
-};
-
-const parentItemScope = (ctx: BindingContext, levels: number): SourceScope | null => {
+// The row scope `depth` rows up: 0 is the nearest row (`./`), 1 its parent (`../`).
+const rowScopeAt = (ctx: BindingContext, depth: number): SourceScope | null => {
     for (let c: BindingContext | null = ctx; c; c = c.parent) {
         if (!c.scope?.item) continue;
-        if (levels === 0) return c.scope;
-        levels -= 1;
+        if (depth === 0) return c.scope;
+        depth -= 1;
     }
     return null;
 };
@@ -89,7 +85,7 @@ const rootScope = (ctx: BindingContext): SourceScope | null => {
 };
 
 export const nearestItem = (ctx: BindingContext): Item | undefined =>
-    nearestItemScope(ctx)?.item?.();
+    rowScopeAt(ctx, 0)?.item?.();
 
 const ownerUnsubs = (ctx: BindingContext): Off[] =>
     ctx.unsubs;
@@ -360,10 +356,6 @@ export const bind = (el: Element, prop: string): Sub => {
 const TOKENS    = '@$*';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const LIVE      = '_live';
-const BARE_PATH = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*$/;
-const BARE_BINDING = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*(?:[?#].*)?$/;
-const DWRL_PROTOCOL = 'dwrl:';
-type BindingResolution = { source: Source | null; missed: boolean };
 
 const formatter = (params: URLSearchParams) => {
     const steps: ((v: unknown) => unknown)[] = [];
@@ -376,88 +368,97 @@ const formatter = (params: URLSearchParams) => {
 };
 
 // `./key` on a row reads `row.item[key]` and subscribes to `row.subs[key]`.
+// `./key` on a row reads `row.item[key]` and subscribes to `row.subs[key]`.
 const rowSource = (row: Row, path: string): Source => ({
     read:      ()   => readPath(row.item, path),
+    ref:       ()   => readPath(row.item, path),
     subscribe: (cb) => subscribe(row.subs, path, cb, readPath(row.item, path)),
 });
 
-const firstPathSegment = (path: string): string =>
+export const firstPathSegment = (path: string): string =>
     path.split('/')[0] ?? '';
 
-const hasOwn = (obj: object, key: PropertyKey) =>
+export const hasOwn = (obj: object, key: PropertyKey) =>
     Object.prototype.hasOwnProperty.call(obj, key);
-
-const isCrossWrapperBinding = (raw: string): boolean =>
-    raw.startsWith('//');
-
-const isRootBinding = (raw: string): boolean =>
-    raw.startsWith('/') && !isCrossWrapperBinding(raw);
-
-const isReservedProtocol = (protocol: string): boolean =>
-    protocol !== DWRL_PROTOCOL;
 
 const rowScope = (row: Row): SourceScope => ({
     source: path => hasOwn(row.item, firstPathSegment(path)) ? rowSource(row, path) : null,
     item:   () => row.item,
 });
 
-export const resolveSource = (
-    ctx:   BindingContext,
-    path:  string,
-    isRel: boolean,
-    parent = 0,
-    raw?:  string,
-    host = '',
-): Source | null => {
-    if (!BARE_PATH.test(path)) return null;
-    if (raw !== undefined && isCrossWrapperBinding(raw)) {
-        const target = ctx.wrapper.ownerDocument.getElementById(host);
-        if (!target?.matches('data-wrapper')) return null;
-        return (target as Wrapper)._component?.source(path) ?? null;
+// The one resolver. Every consumer — `$`, `*`, `@`, child-wrapper props —
+// turns a parsed address into a Source here; each owns its own miss policy.
+export const resolve = (ctx: BindingContext, address: pURL): Source | null => {
+    const { scope, depth, path, bare, host } = address;
+    if (!bare) return null;
+    switch (scope) {
+        case 'wrapper': {
+            const target = ctx.wrapper.ownerDocument.getElementById(host);
+            if (!target?.matches('data-wrapper')) return null;
+            return (target as Wrapper)._component?.source(path) ?? null;
+        }
+        case 'root':     return rootScope(ctx)?.source(path) ?? null;
+        case 'row':      return rowScopeAt(ctx, depth)?.source(path) ?? null;
+        case 'reserved': return null;
+        case 'lexical':
+            for (let c: BindingContext | null = ctx; c; c = c.parent) {
+                const source = c.scope?.source(path);
+                if (source) return source;
+            }
+            return null;
     }
-    if (raw !== undefined && isRootBinding(raw)) return rootScope(ctx)?.source(path) ?? null;
-    if (parent > 0) return parentItemScope(ctx, parent)?.source(path) ?? null;
-    if (isRel) return nearestItemScope(ctx)?.source(path) ?? null;
-    if (raw !== undefined && !BARE_BINDING.test(raw)) return null;
-
-    for (let c: BindingContext | null = ctx; c; c = c.parent) {
-        const source = c.scope?.source(path);
-        if (source) return source;
-    }
-    return null;
 };
 
 const staticSource = (value: unknown): Source => ({
     read:      () => value,
+    ref:       () => value,
     subscribe: cb => { cb(value); return () => {}; },
 });
 
-const canFallbackToStatic = (raw: string, path: string, parent: number): boolean =>
-    BARE_BINDING.test(raw)
-    || (raw.startsWith('./') && BARE_PATH.test(path))
-    || (parent > 0 && BARE_PATH.test(path));
-
-const resolveBinding = (
-    ctx:   BindingContext,
-    path:  string,
-    isRel: boolean,
-    parent: number,
-    raw:   string,
-    host:  string,
-): BindingResolution => {
-    const source = resolveSource(ctx, path, isRel, parent, raw, host);
-    if (source) return { source, missed: false };
-    if (isCrossWrapperBinding(raw)) {
+// `$`/`*` miss policy: an unresolved name or row path renders as a static
+// literal, with a warning; a missing `//id/…` warns and stays inert.
+const resolveValue = (ctx: BindingContext, address: pURL, raw: string): Source | null => {
+    const source = resolve(ctx, address);
+    if (source) return source;
+    if (address.scope === 'wrapper') {
         console.warn(`data-wrapper: unresolved cross-wrapper binding "${raw}"`);
-        return { source: null, missed: false };
+        return null;
     }
-
-    if (!canFallbackToStatic(raw, path, parent)) return { source: null, missed: false };
-    return { source: staticSource(path), missed: true };
+    if (!address.bare || (address.scope !== 'lexical' && address.scope !== 'row')) return null;
+    console.warn(`data-wrapper: unresolved binding "${raw}" rendered as a static literal`);
+    return staticSource(address.path);
 };
 
-const warnStaticFallback = (value: string) => {
-    console.warn(`data-wrapper: unresolved binding "${value}" rendered as a static literal`);
+// `@` is the platform's default-action model: dispatch a bubbling, cancelable
+// CustomEvent named after the action, then run the action unless a listener
+// cancelled it. With no action the event still goes out — a signal outward.
+const wireEvent = (el: Element, type: string, address: pURL, raw: string, ctx: BindingContext) => {
+    const { path, params } = address;
+    if (!path) return;
+    const source = resolve(ctx, address);
+    const handler = () => { const fn = source?.ref(); return typeof fn === 'function' ? fn : null; };
+    if (!handler()) {
+        const why = source ? 'is not a function' : 'matches no action';
+        console.warn(`data-wrapper: @${type}="${raw}" ${why}; dispatching the "${path}" event only`);
+    }
+
+    // Dispatch is synchronous, so any cycle (`@click="click"`, or two bindings
+    // that trigger each other) re-enters a binding mid-dispatch and stops here.
+    let dispatching = false;
+    own(ctx, on(type, (e: Event) => {
+        if (dispatching) return;
+        if (params.has('prevent'))   e.preventDefault();
+        if (params.has('stop'))      e.stopPropagation();
+        if (params.has('immediate')) e.stopImmediatePropagation();
+        const detail: DispatchDetail = { originalEvent: e, path, item: nearestItem(ctx) };
+        const ev = new CustomEvent(path, { bubbles: true, cancelable: true, detail });
+        let allowed: boolean;
+        dispatching = true;
+        try { allowed = el.dispatchEvent(ev); }
+        finally { dispatching = false; }
+        const fn = allowed ? handler() : null;
+        if (fn) action(fn as (...args: unknown[]) => unknown)(ev);
+    }, el));
 };
 
 export const wire = (
@@ -470,34 +471,13 @@ export const wire = (
     const token = name[0];
     const prop  = name.slice(1);
     const dwrl  = p(value);
-    const { path, isRel, parent, params, host, protocol } = dwrl;
-    const wrapper = ctx.wrapper;
 
-    if (isReservedProtocol(protocol)) return;
+    if (dwrl.scope === 'reserved') return;
+    if (token === '@') return wireEvent(el, prop, dwrl, value, ctx);
 
-    if (token === '@') {
-        if (!path) return;
-        const off = on(prop, (e: Event) => {
-            if (e instanceof CustomEvent && e.type === path) return;
-            if (params.has('prevent'))   e.preventDefault();
-            if (params.has('stop'))      e.stopPropagation();
-            if (params.has('immediate')) e.stopImmediatePropagation();
-            const detail: DispatchDetail = { originalEvent: e, path, isRel, item: nearestItem(ctx) };
-            emit(path, detail, el);
-        }, el);
-        own(ctx, off);
-
-        if (BARE_BINDING.test(value) || isRootBinding(value)) {
-            const actionOff = wrapper._component?.activateAction(path);
-            if (actionOff) own(ctx, actionOff);
-        }
-        return;
-    }
-
-    const { source, missed } = resolveBinding(ctx, path, isRel, parent, value, host);
+    const source = resolveValue(ctx, dwrl, value);
     if (!source) return;
-    if (missed) warnStaticFallback(value);
-    const format = formatter(params);
+    const format = formatter(dwrl.params);
 
     if (token === '$') {
         const set    = bind(el, prop);

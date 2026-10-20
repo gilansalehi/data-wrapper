@@ -11,7 +11,9 @@ ticket, then trim the resolved thread here. The full history stays in git. Keep
 this file to the *current* direction — do not leave discarded proposals lying
 around; git holds the history.
 
-**Current focus:** security tranche — tickets `020`–`024`; site-dazzle
+**Current focus (2026-10-20):** architecture lock-in per `architecture.md`
+(ratified spec: current → ideal → gap). Step 1 is ticket `031` — tests are
+written; implementation is open. Earlier focus: security tranche — tickets `020`–`024`; site-dazzle
 tranche — tickets `025`–`029` (extracted from the ChatGPT site-shape brief —
 **read the warning at the top of that brief before using its code samples**).
 

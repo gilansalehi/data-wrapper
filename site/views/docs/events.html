@@ -56,6 +56,38 @@
         such as <code>event.target.value</code> work as expected.
     </p>
 
+    <h3>The action is the event's default action</h3>
+    <p>
+        <code>@click="save"</code> follows the same model as a form's
+        <code>submit</code>. When the click fires, data-wrapper dispatches a
+        bubbling, cancelable <code>CustomEvent</code> named <code>save</code>
+        from the element, then runs <code>save</code>, unless a listener on
+        the way up called <code>preventDefault()</code>. Any number of listeners
+        can observe the event, while exactly one action runs.
+    </p>
+
+    <pre><code data-title="confirm.js">// Anywhere above the button: veto the action, or just watch it.
+document.addEventListener('remove', event =&gt; {
+    if (!confirm('Delete this item?')) event.preventDefault();
+});</code></pre>
+
+    <p>
+        The action name resolves like any other binding: the nearest row first,
+        then outer rows, then the component instance and module. So
+        <code>@click="./toggle"</code> calls a function on the row item, and
+        <code>@click="/save"</code> skips the rows. The action is read when the
+        event fires, so a reassigned export is picked up.
+    </p>
+
+    <p>
+        If the name matches no function, nothing runs, but the event is still
+        dispatched. That is how a child component signals its parent: the
+        parent listens with an ordinary <code>@</code> binding on the child.
+        A console warning names the binding, so a typo is visible.
+    </p>
+
+    <pre><code data-title="parent.html">&lt;data-wrapper src="picker.html" @picked="choose"&gt;&lt;/data-wrapper&gt;</code></pre>
+
     <h3>Modifiers</h3>
     <p>
         Add URL-style parameters to the right side of the binding when you need

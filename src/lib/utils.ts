@@ -1,29 +1,49 @@
 export type Off = () => void;
 
+// Which scope a binding addresses. `row` is `./` (depth 0) or `../`×depth;
+// `wrapper` is `//id/…`; `reserved` is any non-dwrl protocol (inert).
+export type Scope = 'lexical' | 'row' | 'root' | 'wrapper' | 'reserved';
+
 export type pURL = {
+    scope:    Scope;
+    depth:    number;
     path:     string;
-    isRel:    boolean;
-    parent:   number;
+    // `path` is a slash-joined identifier path the resolver can look up. False
+    // for empty or non-identifier paths, and for bare names the URL parser
+    // normalized (`a/../b`).
+    bare:     boolean;
     params:   URLSearchParams;
     host:     string;
     protocol: string;
 };
 
 const DWRL_BASE = 'dwrl://data-wrapper/';
+const DWRL_PROTOCOL = 'dwrl:';
+const BARE_PATH = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*$/;
+const BARE_BINDING = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*(?:[?#].*)?$/;
+
+const scopeOf = (raw: string, protocol: string, depth: number, rel: boolean): Scope =>
+    protocol !== DWRL_PROTOCOL ? 'reserved'
+    : raw.startsWith('//')     ? 'wrapper'
+    : raw.startsWith('/')      ? 'root'
+    : depth > 0 || rel         ? 'row'
+    : 'lexical';
 
 export const pURL = (raw: string): pURL => {
-    let parent = 0;
-    let input  = raw;
+    let depth = 0;
+    let input = raw;
     while (input.startsWith('../')) {
-        parent += 1;
+        depth += 1;
         input = input.slice(3);
     }
 
-    let isRel = input.startsWith('./');
-    const url = new URL(input.slice(isRel ? 1 : 0), DWRL_BASE);
+    let rel  = input.startsWith('./');
+    const url = new URL(input.slice(rel ? 1 : 0), DWRL_BASE);
     let path  = url.pathname.startsWith('/') ? url.pathname.slice(1) : url.pathname;
-    if (path.startsWith('./')) { isRel = true; path = path.slice(2); }
-    return { path, isRel, parent, params: url.searchParams, host: url.hostname, protocol: url.protocol };
+    if (path.startsWith('./')) { rel = true; path = path.slice(2); }
+    const scope = scopeOf(raw, url.protocol, depth, rel);
+    const bare  = BARE_PATH.test(path) && (scope !== 'lexical' || BARE_BINDING.test(raw));
+    return { scope, depth, path, bare, params: url.searchParams, host: url.hostname, protocol: url.protocol };
 };
 
 export const p = pURL;

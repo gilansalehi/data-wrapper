@@ -1,4 +1,6 @@
 import {
+    firstPathSegment,
+    hasOwn,
     publish,
     subscribe,
     type CapturedSlots,
@@ -28,12 +30,6 @@ export type ComponentFactory =
 
 type Output = { read: () => unknown; value: unknown };
 
-const own = (obj: object, key: PropertyKey) =>
-    Object.prototype.hasOwnProperty.call(obj, key);
-
-const firstPathSegment = (path: string): string =>
-    path.split('/')[0] ?? '';
-
 const restPath = (path: string): string => {
     const i = path.indexOf('/');
     return i === -1 ? '' : path.slice(i + 1);
@@ -41,8 +37,9 @@ const restPath = (path: string): string => {
 
 // Synchronizes a component module and optional instance with active DOM sinks.
 // Each subscribed output is re-read on every flush; changes publish through
-// the runtime's Station. Actions run inside a flush boundary so mutations
-// reach subscribers without dependency tracking.
+// the runtime's Station. Actions (invoked by `@` bindings or called directly)
+// run inside a flush boundary so mutations reach subscribers without
+// dependency tracking.
 export class ComponentRuntime implements SourceScope {
     static readonly all = new Set<ComponentRuntime>();
 
@@ -52,7 +49,6 @@ export class ComponentRuntime implements SourceScope {
     readonly station:  Station = {};
 
     private readonly outputs = new Map<string, Output>();
-    private readonly actions = new Map<string, { refs: number; handler: EventListener }>();
     private flushing = false;
     private pending  = false;
 
@@ -65,13 +61,14 @@ export class ComponentRuntime implements SourceScope {
 
     has(name: string): boolean {
         const key = firstPathSegment(name);
-        return this.hasInstance(key) || (key !== 'default' && own(this.module, key));
+        return this.hasInstance(key) || (key !== 'default' && hasOwn(this.module, key));
     }
 
     source(name: string): Source | null {
         if (!this.has(name)) return null;
         return {
             read:      ()   => this.read(name),
+            ref:       ()   => this.ref(name),
             subscribe: (cb) => this.subscribe(name, cb),
         };
     }
@@ -117,53 +114,23 @@ export class ComponentRuntime implements SourceScope {
         }
     }
 
-    activateAction(name: string): Off | null {
-        const value = this.exactValue(name);
-        if (typeof value !== 'function') return null;
-
-        let active = this.actions.get(name);
-        if (!active) {
-            // wire's @event invocation goes through the same `action` helper devs
-            // use for cross-module mutators. One primitive, two call sites.
-            const wrapped = action((...args: unknown[]) => {
-                const current = this.exactValue(name);
-                if (typeof current !== 'function') {
-                    throw new Error(`Component action "${name}" is no longer a function`);
-                }
-                return current(...args);
-            });
-            const handler: EventListener = e => {
-                if (!(e instanceof CustomEvent)) return;
-                if (
-                    this.root.matches('data-wrapper')
-                    && e.target instanceof Element
-                    && e.target.closest('data-wrapper') !== this.root
-                ) return;
-                wrapped(e);
-            };
-            active = { refs: 0, handler };
-            this.actions.set(name, active);
-            this.root.addEventListener(name, handler);
-        }
-        active.refs += 1;
-
-        return () => {
-            if (--active!.refs > 0) return;
-            this.root.removeEventListener(name, active!.handler);
-            this.actions.delete(name);
-        };
+    // The binding itself, uncalled: a function export comes back as the
+    // function. Intermediate path segments still compute (`cart/add` calls a
+    // computed `cart`, then reads `add`).
+    ref(name: string): unknown {
+        const key  = firstPathSegment(name);
+        const rest = restPath(name);
+        return rest ? readPath(this.value(key), rest) : this.exactValue(key);
     }
 
     destroy(): void {
         ComponentRuntime.all.delete(this);
         this.outputs.clear();
-        for (const [name, a] of this.actions) this.root.removeEventListener(name, a.handler);
-        this.actions.clear();
         for (const k in this.station) delete this.station[k];
     }
 
     private hasInstance(name: string): boolean {
-        return !!this.instance && own(this.instance, name);
+        return !!this.instance && hasOwn(this.instance, name);
     }
 
     private exactValue(name: string): unknown {

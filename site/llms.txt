@@ -37,4 +37,6 @@ Core facts:
   read-only cross-wrapper reads, or `src` query props for parent-to-child.
 - `@event="name"` handlers receive a `CustomEvent` wrapping the original
   event, not the native event directly; `event.detail.item` is the nearest
-  `*list` row.
+  `*list` row. The action runs as the default action of a bubbling,
+  cancelable `CustomEvent` named after it, so ancestors can observe or
+  `preventDefault()` it; an unresolved name still dispatches (and warns).

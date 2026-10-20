@@ -60,14 +60,10 @@ one taste of the product + CTAs; the step-by-step content consolidates into
 
 Docs were updated (agent.md, llms.txt, llms-full.txt) to state the rule and
 the "small magic" event/prop semantics Codex flagged after building a
-personal-site consumer of the framework. Two items from that feedback are
-runtime/example work, not doc text, and are parked here:
+personal-site consumer of the framework. The remaining item from that
+feedback is example work, not doc text (the misspelled-`@event` warning
+landed in ticket 031):
 
-- Dev-mode diagnostics: misspelled `@event` action names currently fail
-  silently (the binding just falls through to an emitted CustomEvent).
-  Unresolved bindings and blocked URL schemes already warn; this case
-  doesn't. Worth a console warning when a `@event` path matches no export
-  and isn't clearly used for child-to-parent signaling.
 - A composition-cookbook showcase example demonstrating sibling
   coordination through a shared module (the pattern now documented in
   agent.md's "Coordinating Sibling Components"). `composition.html` today

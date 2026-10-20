@@ -1,6 +1,6 @@
 import {
     captureSlots,
-    resolveSource,
+    resolve,
     rootContext,
     unwake,
     wake,
@@ -131,12 +131,6 @@ const importComponent = (
     return module;
 };
 
-const isCrossWrapperInputExpression = (raw: string): boolean =>
-    raw.startsWith('//');
-
-const isReservedInputProtocol = (protocol: string): boolean =>
-    protocol !== 'dwrl:';
-
 const OMIT_INPUT = Symbol('omit-input');
 
 const parseInputLiteral = (value: string): unknown => {
@@ -144,18 +138,20 @@ const parseInputLiteral = (value: string): unknown => {
     catch { return value; }
 };
 
+// Props miss policy: an unresolved input is a literal, no warning; reserved
+// protocols and missing `//id/…` inputs are omitted.
 const resolveInputAssignment = (
     expr: string,
     ctx?: BindingContext,
 ): unknown => {
+    const address = p(expr);
     if (ctx) {
-        const { path, isRel, parent, host, protocol } = p(expr);
-        if (isReservedInputProtocol(protocol)) return OMIT_INPUT;
-        const source = resolveSource(ctx, path, isRel, parent, expr, host);
+        if (address.scope === 'reserved') return OMIT_INPUT;
+        const source = resolve(ctx, address);
         if (source) return () => source.read();
     }
 
-    if (isCrossWrapperInputExpression(expr)) {
+    if (address.scope === 'wrapper') {
         console.warn(`data-wrapper: unresolved cross-wrapper input "${expr}"`);
         return OMIT_INPUT;
     }

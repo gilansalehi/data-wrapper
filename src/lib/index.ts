@@ -24,4 +24,4 @@ export type {
 } from './engine.ts';
 
 export { emit, on, p, pURL, q } from './utils.ts';
-export type { Off } from './utils.ts';
+export type { Off, Scope } from './utils.ts';

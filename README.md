@@ -97,9 +97,13 @@ mounted component that reads the affected exports.
 
 ## Events
 
-An `@event` binding dispatches through the component runtime. When the binding
-name matches an exported function, that function is invoked with the browser
-event.
+An `@event` binding runs an action as the event's default action. When the
+native event fires, data-wrapper dispatches a bubbling, cancelable
+`CustomEvent` named after the action from the element, then calls the action
+with it, unless a listener above called `preventDefault()`. The action name
+resolves like any binding, so `@click="./toggle"` calls a row item's function.
+If the name doesn't resolve to a function, the event is still dispatched (a
+signal for a parent to handle) and a console warning names the binding.
 
 ```html
 <form @submit="save?prevent">

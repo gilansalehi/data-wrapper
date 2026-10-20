@@ -120,7 +120,9 @@ DW_DIRECTIVES.set('badge', ({ el, cleanup }) =&gt; {
     <table>
         <thead><tr><th>Field</th><th>Purpose</th></tr></thead>
         <tbody>
-            <tr><td><code>path</code>, <code>isRel</code>, <code>parent</code>, <code>params</code></td><td>The parsed binding string, using the same lookup syntax as <code>$</code> bindings.</td></tr>
+            <tr><td><code>path</code>, <code>params</code></td><td>The parsed binding string, using the same lookup syntax as <code>$</code> bindings.</td></tr>
+            <tr><td><code>scope</code>, <code>depth</code></td><td>Which scope the binding addresses: <code>lexical</code> (bare name), <code>row</code> (<code>./</code> is depth 0, each <code>../</code> adds one), <code>root</code> (<code>/</code>), <code>wrapper</code> (<code>//id/</code>), or <code>reserved</code>.</td></tr>
+            <tr><td><code>bare</code></td><td>Whether <code>path</code> is a plain identifier path that can be looked up.</td></tr>
             <tr><td><code>host</code></td><td>The DOM id host from a <code>//id/path</code> source, otherwise empty.</td></tr>
             <tr><td><code>protocol</code></td><td>A reserved parser field for future custom resolvers.</td></tr>
             <tr><td><code>el</code></td><td>The element carrying the directive attribute.</td></tr>

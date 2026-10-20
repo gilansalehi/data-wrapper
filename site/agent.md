@@ -167,11 +167,18 @@ the event fires.
 
 ## Events
 
-`@event="name"` always wraps the native event. The handler — whether
-invoked directly or reached through an emitted event — receives a
-`CustomEvent` whose `detail` holds `originalEvent` (the real DOM event),
-`path`, `isRel`, and `item` (the nearest `*list` row, or `undefined` outside
-a list). Do not assume the argument is the native event.
+`@event="name"` always wraps the native event. When `event` fires,
+data-wrapper dispatches a bubbling, cancelable `CustomEvent` named `name` from
+the element, then calls the action `name` with that `CustomEvent` — unless a
+listener above called `preventDefault()` on it. The action is the event's
+default action: many listeners can observe, exactly one action runs. `detail`
+holds `originalEvent` (the real DOM event), `path`, and `item` (the nearest
+`*list` row, or `undefined` outside a list). Do not assume the argument is the
+native event.
+
+`name` resolves like any binding: nearest row, outer rows, component instance,
+module. `@click="./toggle"` calls a function on the row item; `@click="/save"`
+skips rows.
 
 ```js
 export const removeTodo = action(event => {
@@ -180,11 +187,10 @@ export const removeTodo = action(event => {
 });
 ```
 
-If no exported function matches `name`, the same event is dispatched as a
-bubbling DOM `CustomEvent` named `name` instead of being invoked directly —
-useful for child-to-parent signaling. It also means a misspelled action name
-fails silently rather than throwing; double-check action names against their
-exports.
+If `name` doesn't resolve to a function, nothing runs but the event is still
+dispatched — that is child-to-parent signaling (the parent writes
+`<data-wrapper src="picker.html" @picked="choose">`). A console warning names
+the binding at wake, so a misspelled action is visible; check the console.
 
 ## Binding Paths
 
