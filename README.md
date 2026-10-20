@@ -431,8 +431,9 @@ so each concept is followed by a live example.
 The repository has two public surfaces, and they are intentionally kept
 separate:
 
-`src/lib/` contains the framework source that is built and published to npm.
-This is the package surface that downstream projects consume.
+`src/lib/` contains the framework source that builds to `dist/`. Until the
+alpha release publishes it to npm, the build is served from
+`https://data-wrapper.org/dist/`.
 
 `site/` contains the public website that documents and showcases the framework.
 It is served directly by `bun run serve` and by Cloudflare Pages. The deploy is
