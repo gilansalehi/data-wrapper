@@ -19,7 +19,7 @@ const mountChild = (
     const child = document.createElement(tag);
     child.setAttribute(attr, value);
     wrapper.append(child);
-    wrapper._component = new ComponentRuntime(wrapper, module);
+    wrapper._component = new ComponentRuntime(module);
     wake(wrapper, rootContext(wrapper));
     return { wrapper, child };
 };
@@ -29,7 +29,7 @@ test('$innerHTML throws so a dev must name the danger', () => {
     const child = document.createElement('div');
     child.setAttribute('$innerHTML', 'markup');
     wrapper.append(child);
-    wrapper._component = new ComponentRuntime(wrapper, { markup: '<b>x</b>' });
+    wrapper._component = new ComponentRuntime({ markup: '<b>x</b>' });
 
     expect(() => wake(wrapper, rootContext(wrapper))).toThrow(/unsafeHTML/);
 });
@@ -106,7 +106,7 @@ test('binding an event handler with $ throws and points to @event', () => {
     const child = document.createElement('button');
     child.setAttribute('$onclick', 'handler');
     wrapper.append(child);
-    wrapper._component = new ComponentRuntime(wrapper, { handler: () => {} });
+    wrapper._component = new ComponentRuntime({ handler: () => {} });
 
     expect(() => wake(wrapper, rootContext(wrapper))).toThrow(/@click/);
 });

@@ -458,9 +458,13 @@ site/
     dist/            browser-ready data-wrapper files used by the site
 
 src/lib/
-    utils.ts       binding parser, readPath, DOM helpers
-    engine.ts      binding contexts, wake/wire/bind, reconcile, *list/*if/*src
-    component.ts   ComponentRuntime, action(), flush()
+    utils.ts       binding parser (pURL), path helpers, Registry, DOM helpers
+    reactivity.ts  Cells, flush(), action()
+    formatters.ts  ?param pipeline + built-in formatters
+    bind.ts        $ writes: property/attribute, security sinks
+    engine.ts      owner tree, resolve, wire, wake, DW_DIRECTIVES
+    directives.ts  *list, *if, *src on the public directive API
+    component.ts   ComponentRuntime (module + instance scope)
     element.ts     <data-wrapper> custom element + load()
     index.ts       public package entry + custom element registration
 ```

@@ -84,7 +84,7 @@ never implied. Each binding guards its own dispatch, so any cycle
 (`@click="click"`) terminates and a same-name relay (`@save="save"` on a
 child wrapper) works.
 
-**R5. One cell.** `Cells` (`engine.ts`) is the only observable: a cell is
+**R5. One cell.** `Cells` (`reactivity.ts`) is the only observable: a cell is
 `{ read, value, subs }`, re-read on flush, published only on `Object.is`
 change. A `ComponentRuntime` is a cell set reading the instance/module; a
 row is a cell set reading `row.item`. `flush()` visits `Cells.live` (sets
@@ -118,19 +118,24 @@ names; formatter names with URL delimiters) or a taken one
 
 ## 3. Reading guide
 
+Read top to bottom. There are no runtime import cycles: each file imports
+only files above it, except that `engine.ts` registers the built-ins from
+`directives.ts` (which in turn imports only engine *types*).
+
 | File | Lines | What it is |
 | --- | --- | --- |
-| `utils.ts` | ~70 | `pURL`, `readPath`, DOM one-liners (`q`, `on`, `emit`) |
-| `component.ts` | ~165 | `ComponentRuntime` (a cell set over module/instance), `flush`, `action`, `isAction` |
-| `engine.ts` | ~760 | types; owner contexts; `Cells`; registries + built-in formatters; `$` sinks (`bind`); resolver; `wire`/`wake` |
-| `directives.ts` | ~135 | `*list`, `*if`, `*src` on the public API |
-| `element.ts` | ~310 | `<data-wrapper>`: module loading, import maps, shim, props, lifecycle |
-| `index.ts` | ~30 | public exports |
+| `utils.ts` | ~100 | `pURL` (R1), path helpers, `Registry` (R9), DOM one-liners (`q`, `on`, `emit`) |
+| `reactivity.ts` | ~125 | `Cells` (R5), `flush`, `action`, `isAction` |
+| `formatters.ts` | ~150 | the `?param` pipeline (R8) and built-in formatters; leaf code |
+| `bind.ts` | ~120 | `$` writes (R3): property match, attribute fallback, security sinks; leaf code |
+| `engine.ts` | ~370 | types; owner tree (R6); rows; `resolve` (R2); `wire` incl. events (R4); `wake`; `DW_DIRECTIVES` |
+| `directives.ts` | ~135 | `*list`, `*if`, `*src` on the public API (R7) |
+| `component.ts` | ~75 | `ComponentRuntime`: module + instance as a cell set |
+| `element.ts` | ~335 | `<data-wrapper>`: loader, props, slots, connect/disconnect |
+| `index.ts` | ~25 | public exports |
 
-Suggested order: `utils.ts` → `engine.ts` (types, contexts, cells, then skip
-to resolver and `wire`) → `component.ts` → `directives.ts` → `element.ts`.
-The formatter and `bind` sections of `engine.ts` are leaf code and can be
-read last.
+The shortest path to the whole model: `reactivity.ts`, then `engine.ts`, then
+`component.ts`. `formatters.ts` and `bind.ts` can be skimmed.
 
 ### Lifecycle
 
@@ -197,7 +202,7 @@ Mapped 2026-10-19 (current → ideal → gap), closed in five steps.
 | 3 | 033 | Re-rendering custom directives leaked bindings; built-ins on private API; unknown params silently dropped |
 | 4 | 034 | Rows pushed every field unconditionally while runtimes pulled with `Object.is`; `Station` folded into `Cells` |
 | 5 | 035 | Registries accepted unreachable/duplicate names; `$readOnly` became `setAttribute('readonly', …)`; "reassign, don't mutate" unstated; stale literal-prop docs |
-| — | — | `action()` read by `$`/`*` now throws (2026-10-21) |
+| — | — | `action()` read by `$`/`*` now throws; lib split into one file per concern, no import cycles (2026-10-21) |
 
 Migration: the three consumers (this site, `csbhi`, `gilansalehi.github.io`)
 upgrade in unison. The 2026-10-19 scan found no same-name relays, no

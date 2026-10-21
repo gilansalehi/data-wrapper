@@ -297,7 +297,6 @@ import {
     emit,
     nearestItem,
     on,
-    p,
     pURL,
     q,
 } from 'data-wrapper';

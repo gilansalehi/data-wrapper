@@ -1,5 +1,20 @@
+// `<data-wrapper>`: the custom element and its loader.
+//
+// Loading a view (`load`) is the platform's module system, used as-is:
+//
+// 1. The view HTML is fetched (same-origin only: a view is trusted code).
+// 2. Its one `<script type="module" data-module="@name">` is imported under
+//    that name. ES modules are keyed by URL, so an inline script becomes a
+//    Blob URL, and an injected import map binds `@name` to it — which is what
+//    lets other modules `import … from '@name'` to share its state.
+// 3. Browsers that refuse import maps added after the first module load
+//    throw a resolution error; then es-module-shims (`data-shim-src`) does the
+//    import instead.
+// 4. The default export, if any, is the factory → per-wrapper instance.
+// 5. The content swaps in, a ComponentRuntime is created, and `wake` binds it.
+//
+// Module records and import maps are permanent: ES modules cannot be unloaded.
 import {
-    captureSlots,
     resolve,
     rootContext,
     unwake,
@@ -10,13 +25,14 @@ import {
 } from './engine.ts';
 import {
     ComponentRuntime,
+    type CapturedSlots,
     type ComponentContext,
     type ComponentFactory,
     type ComponentInstance,
     type ComponentModule,
     type ComponentProps,
 } from './component.ts';
-import { p, type Off } from './utils.ts';
+import { pURL, type Off } from './utils.ts';
 
 type ComponentModuleRecord = {
     viewURL: string;
@@ -137,25 +153,24 @@ const parseInputLiteral = (value: string): unknown => {
     catch { return value; }
 };
 
-// Props miss policy: an unresolved input is a literal, no warning; reserved
-// protocols and missing `//id/…` inputs are omitted.
-const resolveInputAssignment = (
-    expr: string,
-    ctx?: BindingContext,
-): unknown => {
-    const address = p(expr);
+// One `src` query entry → one prop. `?customer` is shorthand for
+// `?customer=customer`. A value that resolves in the parent's context becomes
+// a reader function (props stay live); otherwise it is a literal, no warning:
+// written values are JSON-parsed (`?start=5` → 5), the bare shorthand stays a
+// string. Reserved protocols and missing `//id/…` inputs are omitted.
+const inputProp = (name: string, value: string, ctx?: BindingContext): unknown => {
+    const expr    = value === '' ? name : value;
+    const address = pURL(expr);
     if (ctx) {
         if (address.scope === 'reserved') return OMIT_INPUT;
         const source = resolve(ctx, address);
         if (source) return () => source.read();
     }
-
     if (address.scope === 'wrapper') {
         console.warn(`data-wrapper: unresolved cross-wrapper input "${expr}"`);
         return OMIT_INPUT;
     }
-
-    return expr;
+    return value === '' ? expr : parseInputLiteral(value);
 };
 
 const inputProps = (
@@ -163,24 +178,34 @@ const inputProps = (
     url: URL,
     ctx?: BindingContext,
 ): ComponentProps => {
-    const props:  Record<string, unknown> = Object.create(null);
+    const props: Record<string, unknown> = Object.create(null);
     const seen = new Set<string>();
-
     for (const [name, value] of url.searchParams) {
-        if (seen.has(name)) continue;
+        if (seen.has(name)) continue;   // first entry wins
         seen.add(name);
-
-        const expr = value === '' ? name : value;
-        const assignment = resolveInputAssignment(expr, ctx);
-        if (assignment === OMIT_INPUT) continue;
-
-        props[name] = value !== '' && typeof assignment === 'string'
-            ? parseInputLiteral(assignment)
-            : assignment;
+        const prop = inputProp(name, value, ctx);
+        if (prop !== OMIT_INPUT) props[name] = prop;
     }
-
     props.url = src;
     return Object.freeze(props) as ComponentProps;
+};
+
+// Slots are the wrapper's authored children, captured before the view
+// replaces them: grouped by `slot` name ('' for unnamed), comments and
+// whitespace-only text dropped.
+const isCapturableSlotNode = (node: ChildNode): boolean =>
+    node.nodeType !== Node.COMMENT_NODE
+    && (node.nodeType !== Node.TEXT_NODE || !!node.textContent?.trim());
+
+const captureSlots = (wrapper: Element): CapturedSlots => {
+    const slots: Record<string, ChildNode[]> = Object.create(null);
+    for (const node of [...wrapper.childNodes]) {
+        if (!isCapturableSlotNode(node)) continue;
+        const key = node instanceof Element ? node.getAttribute('slot') ?? '' : '';
+        (slots[key] ??= []).push(node);
+    }
+    for (const key of Object.keys(slots)) Object.freeze(slots[key]);
+    return Object.freeze(slots);
 };
 
 const isNestedWrapper = (wrapper: HTMLElement): boolean =>
@@ -297,7 +322,7 @@ export const load: WrapperLoader = async (wrapper: Wrapper, src: string, ctx?: B
     wrapper.append(tpl.content);
     wrapper._unsubs    = factoryUnsubs;
     wrapper._component = componentModule
-        ? new ComponentRuntime(wrapper, componentModule, instance)
+        ? new ComponentRuntime(componentModule, instance)
         : undefined;
     // Commit _loadedSrc only after a successful wake() so a wake-time failure
     // leaves the wrapper retryable rather than marked-loaded (ticket 005).

@@ -42,7 +42,7 @@ const mount = (
 ): Wrapper => {
     const wrapper = document.createElement('data-wrapper') as unknown as Wrapper;
     wrapper.append(body);
-    wrapper._component = new ComponentRuntime(wrapper, module, instance);
+    wrapper._component = new ComponentRuntime(module, instance);
     wake(wrapper, rootContext(wrapper));
     return wrapper;
 };
@@ -94,7 +94,7 @@ test('load delivers src query inputs as factory props, and templates see only fa
     let captured: ComponentProps | undefined;
 
     const parent = document.createElement('data-wrapper') as unknown as Wrapper;
-    parent._component = new ComponentRuntime(parent, {
+    parent._component = new ComponentRuntime({
         get customer() { return customer; },
         get orderStatus() { return 'active'; },
     });
@@ -161,7 +161,7 @@ test('static src query inputs parse JSON literals while live parent inputs stay 
     let captured: ComponentProps | undefined;
 
     const parent = document.createElement('data-wrapper') as unknown as Wrapper;
-    parent._component = new ComponentRuntime(parent, {
+    parent._component = new ComponentRuntime({
         get customer() { return customer; },
     });
 
@@ -201,7 +201,7 @@ test('child wrappers inside *list receive props from the row mount point', async
     const moduleName = '@test/004-row-props';
     const src = 'http://example.test/row-card.html?customer';
     const parent = document.createElement('data-wrapper') as unknown as Wrapper;
-    parent._component = new ComponentRuntime(parent, {
+    parent._component = new ComponentRuntime({
         rows: [
             { id: 1, customer: { firstName: 'Ada' } },
             { id: 2, customer: { firstName: 'Grace' } },
@@ -231,7 +231,7 @@ test('child wrapper props can address the parent row with `../`', async () => {
     const moduleName = '@test/008-parent-row-props';
     const src = 'http://example.test/row-card.html?customer=../customer';
     const parent = document.createElement('data-wrapper') as unknown as Wrapper;
-    parent._component = new ComponentRuntime(parent, {
+    parent._component = new ComponentRuntime({
         rows: [
             { id: 1, customer: { firstName: 'Ada' }, items: [{ id: 'a' }] },
             { id: 2, customer: { firstName: 'Grace' }, items: [{ id: 'b' }] },
@@ -269,11 +269,11 @@ test('child wrapper props can read an explicit cross-wrapper source by id', asyn
     let total = 1;
     const target = document.createElement('data-wrapper') as unknown as Wrapper;
     target.id = 'cart';
-    target._component = new ComponentRuntime(target, { get total() { return total; } });
+    target._component = new ComponentRuntime({ get total() { return total; } });
     document.body.append(target);
 
     const parent = document.createElement('data-wrapper') as unknown as Wrapper;
-    parent._component = new ComponentRuntime(parent, {});
+    parent._component = new ComponentRuntime({});
     const child = document.createElement('data-wrapper') as unknown as Wrapper;
     const html = componentView(moduleName, '<output $text="total"></output>');
     const module: ComponentModule = {
@@ -302,7 +302,7 @@ test('protocol-prefixed child props are reserved and omitted', async () => {
     const src = 'http://example.test/reserved.html?cache=localStorage://orders/current';
     let captured: ComponentProps | undefined;
     const parent = document.createElement('data-wrapper') as unknown as Wrapper;
-    parent._component = new ComponentRuntime(parent, {});
+    parent._component = new ComponentRuntime({});
     const child = document.createElement('data-wrapper') as unknown as Wrapper;
     const html = componentView(moduleName, '<output $text="hasCache"></output>');
     const module: ComponentModule = {

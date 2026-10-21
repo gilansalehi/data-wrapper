@@ -20,7 +20,7 @@ const mount = (
 ): Wrapper => {
     const el = document.createElement('data-wrapper') as unknown as Wrapper;
     el.innerHTML = html;
-    el._component = new ComponentRuntime(el, module, instance);
+    el._component = new ComponentRuntime(module, instance);
     wake(el, rootContext(el));
     return el;
 };
@@ -30,7 +30,7 @@ const wrapperWithRuntime = (
     instance?: Record<string, unknown>,
 ): Wrapper => {
     const el = document.createElement('data-wrapper') as unknown as Wrapper;
-    el._component = new ComponentRuntime(el, module, instance);
+    el._component = new ComponentRuntime(module, instance);
     return el;
 };
 

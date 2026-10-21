@@ -32,7 +32,7 @@ Framework analysis section below for how the library actually works.
 
 ## Repo map
 
-- `src/lib/` — the library (≈1,400 lines). See Framework analysis.
+- `src/lib/` — the library (≈1,450 lines). See Framework analysis.
 - `site/` — the public website, served as-is by Cloudflare Pages (no build step,
   output dir `site`). Docs are dogfooded: each section is a `<data-wrapper>` view
   in `site/views/docs/`, mounted by `site/framework.html`. A feature isn't done
@@ -87,97 +87,34 @@ node/npm/npx.
   duplicated across test files; consolidating into `tests/helpers.ts` is in
   ticket 000.
 
-## Framework analysis (Oct 2026)
+## Framework analysis
 
-A full read of `src/lib/` takes one sitting. This is the map.
+`architecture.md` is the source of truth: the model, the rules (R1–R9), a
+reading guide, and the decisions log. Keep it true when `src/lib/` changes.
+File map, in reading order (no runtime import cycles; `engine.ts` registers
+the built-ins from `directives.ts`, which imports only engine types):
 
-### One grammar
+| File | What it is |
+| --- | --- |
+| `utils.ts` | `pURL` (the binding grammar), path helpers, `Registry`, DOM one-liners |
+| `reactivity.ts` | `Cells` (the one observable), `flush`, `action` |
+| `formatters.ts` | `?param` pipeline + built-in formatters (`DW_FORMATTERS`) |
+| `bind.ts` | `$` writes: property match, attribute fallback, security sinks |
+| `engine.ts` | types, owner tree, rows, `resolve`, `wire`, `wake`, `DW_DIRECTIVES` |
+| `directives.ts` | `*list`, `*if`, `*src` on the public API only |
+| `component.ts` | `ComponentRuntime`: module + instance as a cell set |
+| `element.ts` | `<data-wrapper>`, the loader, props, slots |
 
-Every binding value is parsed as a URL against `dwrl://data-wrapper/`
-(`pURL` in `utils.ts`). The parts:
+### Known sharp edges
 
-- **path** — the export or row field (`count`, `customer/firstName`)
-- **query params** — formatters (`?trim&case=title`), event modifiers
-  (`?prevent`), the list key (`?key=slug`), and child inputs
-  (`src="card.html?customer"`)
-- **prefix** — scope: bare name = lexical lookup; `./` nearest row; `../` parent
-  row; `/` component root; `//id/` another wrapper's root
-- **protocol** — any non-`dwrl:` protocol (`localStorage://…`) is reserved and
-  inert
-
-Three attribute tokens: `$prop` (write to a DOM property/attribute), `*name`
-(directive: `list`, `if`, `src`, plus `DW_DIRECTIVES`), `@event` (dispatch to an
-action).
-
-### Lifecycle (`element.ts`)
-
-`<data-wrapper src>` connects → `load()`:
-
-1. Same-origin check on the view URL.
-2. Resolve `src` query entries into frozen `props`.
-3. Fetch the view HTML into a `<template>`.
-4. Find the single `script[type=module][data-module]`. Inject an import map
-   naming it (a Blob URL for inline scripts), then import it (falls back to
-   es-module-shims via `data-shim-src`).
-5. Run the default-export factory (if any) with
-   `{wrapper, url, params, props, slots, cleanup}` → instance.
-6. Swap the content in, create a `ComponentRuntime(wrapper, module, instance)`,
-   and `wake()`.
-
-Nested `src` wrappers are loaded by the parent's wake (so they get the parent
-binding context for inputs), not by their own `connectedCallback`. Disconnect
-teardown waits a microtask so DOM moves don't destroy the component.
-
-### Binding (`engine.ts`)
-
-- `wake(root, ctx)` walks elements (stops at child `<data-wrapper>`s; skips SVG
-  subtrees), marks wired elements `_live`, and calls `wire()` per token
-  attribute.
-- `BindingContext` = `{wrapper, scope, parent, unsubs}`. It forms a chain:
-  root (component scope) → `*list` rows (row scope) → `*if`/`*src` blocks (no
-  scope, own cleanup list). `resolve` walks this chain; bare names
-  resolve nearest row → outer rows → instance → module.
-- A `Source` is `{read, ref, subscribe}` (`ref` = the binding uncalled, for
-  `@`). `subscribe` calls the subscriber immediately with the current value.
-  All cleanup is `Off` functions pushed onto the owning context's `unsubs`.
-- Unresolved bare names fall back to a static literal with a console warning.
-- `bind()` enforces the security sinks: `$innerHTML`/`$outerHTML`/`$on*` throw;
-  `$unsafeHTML` is the raw-HTML opt-in; bound URL attributes go through a scheme
-  allowlist.
-- `*list` (in `directives.ts`, on the public directive API) reconciles by key
-  (`id` default, else `JSON.stringify(item)`): it `update()`s kept rows, moves
-  nodes into order, disposes missing rows, and wakes new rows last.
-
-### Reactivity (`component.ts`)
-
-There is no dependency tracking. Everything observable is a `Cells` set
-(`engine.ts`): one cell per subscribed name, re-read on flush and published
-only on an `Object.is` change. A `ComponentRuntime` is a cell set that reads
-the instance/module; a `*list` row is one that reads `row.item`. `flush()`
-visits every live set (`Cells.live`); a row `update(item)` flushes just that
-row.
-Exports are read through the module namespace, so ES module live bindings are
-the state. Function exports are called with no arguments to get their value
-(that's how computed values work). `action(fn)` schedules a single,
-microtask-coalesced global flush after the call returns, and again after a
-returned Promise settles. `@event` handlers go through the same `action`
-wrapper.
-
-### Known sharp edges (observed in code, not yet ticketed)
-
-1. **In-place mutation doesn't re-render.** `todos.push(x)` keeps the same
-   reference, so `Object.is` sees no change. The docs mention `Object.is` but
-   never say "reassign, don't mutate" outright.
-2. **Actions and computed values are both function exports.** Binding an action
-   with `$` calls it on every flush. An `action()`-wrapped one would loop, so
-   wiring now throws on it (2026-10-21); a plain function can't be told apart
-   from a computed value and still runs every flush.
-3. ~~Misspelled formatters are silently ignored.~~ Fixed in ticket 033: an
-   unknown param throws.
-4. **`*list`/`*if` clone only the template's first element; `*src` inserts the
+1. **Plain functions are computed values.** `$text="save"` on an unwrapped
+   `export function save()` runs it every flush; only `action()`-wrapped
+   functions are caught (wiring throws).
+2. **`*list`/`*if` clone only the template's first element; `*src` inserts the
    whole body.** Kept on purpose (user, 2026-10-21): one root per row/block
-   keeps cleanup simple. Extra root elements are still dropped silently.
-5. **No bindings inside SVG** (documented in `limitations.html`). The
+   keeps cleanup simple. Extra root elements are dropped silently.
+3. **No bindings inside SVG** (documented in `limitations.html`). The
    `feat/timer-widget` branch is the SVG-support effort.
-6. Flush cost is O(active bindings) across all runtimes per action. Fine at
-   current scale; it's the first thing to profile if a big page feels slow.
+4. Flush cost is O(live bindings, rows included) per action, and a computed
+   export is called once per distinct bound path. Fine at current scale; the
+   first thing to profile if a big page feels slow.

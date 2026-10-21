@@ -233,7 +233,7 @@ connects and does not react to later changes.
 7. Binding Path Grammar
 -----------------------
 
-Bindings use DWRL path syntax. The parser is exported as `p` and `pURL`.
+Bindings use DWRL path syntax. The parser is exported as `pURL`.
 
 - `name` reads the nearest row that owns `name`, then parent rows, then the
   component instance or module.
@@ -443,7 +443,6 @@ Public runtime exports:
 - `nearestItem`
 - `emit`
 - `on`
-- `p`
 - `pURL`
 - `q`
 

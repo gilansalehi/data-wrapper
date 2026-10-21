@@ -11,7 +11,7 @@ import { flush } from '../src/lib/index.ts';
 
 const wrapperWithRuntime = (module: Record<string, unknown>): Wrapper => {
     const el = document.createElement('data-wrapper') as unknown as Wrapper;
-    el._component = new ComponentRuntime(el, module);
+    el._component = new ComponentRuntime(module);
     return el;
 };
 

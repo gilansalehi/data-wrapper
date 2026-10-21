@@ -23,7 +23,7 @@ const el = (tag: string, attrs: Record<string, string> = {}, ...kids: Element[])
 const mount = (body: Element, module: Record<string, unknown>): Wrapper => {
     const wrapper = document.createElement('data-wrapper') as unknown as Wrapper;
     wrapper.append(body);
-    wrapper._component = new ComponentRuntime(wrapper, module);
+    wrapper._component = new ComponentRuntime(module);
     wake(wrapper, rootContext(wrapper));
     return wrapper;
 };

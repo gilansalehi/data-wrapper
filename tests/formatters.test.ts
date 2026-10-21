@@ -7,7 +7,7 @@ import { rootContext, wake, type Wrapper } from '../src/lib/engine.ts';
 const mount = (html: string, module: Record<string, unknown>): Wrapper => {
     const el = document.createElement('data-wrapper') as unknown as Wrapper;
     el.innerHTML = html;
-    el._component = new ComponentRuntime(el, module);
+    el._component = new ComponentRuntime(module);
     wake(el, rootContext(el));
     return el;
 };
@@ -44,7 +44,7 @@ test('text formatters compose in query-param order', () => {
 
 test('collection formatters count, join, unique, and sort static values', () => {
     const el = document.createElement('data-wrapper') as unknown as Wrapper;
-    el._component = new ComponentRuntime(el, {
+    el._component = new ComponentRuntime({
         tags: ['alpha', 'beta'],
         text: 'one two three',
         people: [

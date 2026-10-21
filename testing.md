@@ -27,7 +27,7 @@ to change underneath them.
 
 - **Test the contract, not the implementation.** Assert observable behavior:
   rendered DOM, published values, "the loader was called once." Never call
-  internal helpers (`resolveSource`, `formatter`, `isBareBindingPath`) or assert
+  internal helpers (`resolve`, `formatter`, `Cells`) or assert
   private fields (`_parentContext`, `_loadingSrc`, `_live`) — reach behavior only
   through the public surface, so internals can be refactored or deleted freely.
   If a refactor that preserves behavior breaks a test, the test was wrong.
