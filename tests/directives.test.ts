@@ -8,6 +8,7 @@ import { ComponentRuntime } from '../src/lib/component.ts';
 import { rootContext, unwake, wake, type Wrapper } from '../src/lib/engine.ts';
 import {
     DW_DIRECTIVES,
+    DW_FORMATTERS,
     flush,
     type DirectiveContext,
 } from '../src/lib/index.ts';
@@ -153,4 +154,14 @@ test('a custom directive registers teardown through cleanup()', () => {
     } finally {
         DW_DIRECTIVES.delete('track');
     }
+});
+
+// customElements.define semantics: a name no binding can reach, or one already
+// taken, throws at registration. Replacing on purpose is delete-then-set.
+test('registries refuse unreachable names and redefinition', () => {
+    const noop = () => () => {};
+    expect(() => DW_DIRECTIVES.set('myBadge', noop)).toThrow(/myBadge/);
+    expect(() => DW_DIRECTIVES.set('list', noop)).toThrow(/already registered/);
+    expect(() => DW_FORMATTERS.set('a&b', v => v)).toThrow(/a&b/);
+    expect(() => DW_FORMATTERS.set('trim', v => v)).toThrow(/already registered/);
 });

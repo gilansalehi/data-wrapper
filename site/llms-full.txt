@@ -102,7 +102,10 @@ expression syntax.
 ------------------------
 
 `$prop="binding"` reads a binding and writes it to a DOM property if that
-property exists. Otherwise it writes an attribute.
+property exists. Otherwise it writes an attribute. HTML lowercases attribute
+names, so the property is matched case-insensitively: `$readOnly` writes
+`readOnly`, `$tabIndex` writes `tabIndex`; `$aria-label` and `$data-x` have no
+matching property and become attributes.
 
 Common aliases:
 
@@ -320,7 +323,12 @@ The original full `src` string is always available as `props.url`.
 
 data-wrapper does not track individual property reads. Each component runtime
 tracks active DOM sinks and re-reads them during a flush. Changed outputs are
-published with `Object.is` comparison.
+published with `Object.is` comparison — `*list` rows included.
+
+Reassign, don't mutate: `todos.push(x)` leaves `*list="todos"` unchanged
+because it still reads the same array; write `todos = [...todos, x]`. A binding
+that reads a field (`$text="cart/total"`, a row's `$checked="./done"`) re-reads
+that field, so in-place edits to it do show up.
 
 Use `action()` for functions that mutate state:
 
@@ -403,7 +411,10 @@ Examples:
 <template *list="orders?unique=id&sort=-createdAt"></template>
 ```
 
-Register custom formatters through `DW_FORMATTERS`:
+Register custom formatters through `DW_FORMATTERS`. Registering a taken name
+throws (built-ins included); `delete` first to replace one. Directive names in
+`DW_DIRECTIVES` must be lowercase (attribute names are) and also throw on
+redefinition. Example:
 
 ```js
 import { DW_FORMATTERS } from 'data-wrapper';

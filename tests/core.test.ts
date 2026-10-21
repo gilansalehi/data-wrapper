@@ -103,6 +103,21 @@ test('an external action-wrapped writer flushes consuming runtimes', async () =>
     expect(el.querySelector('output')?.textContent).toBe('1');
 });
 
+// The parser lowercases `$readOnly` to `readonly`; `$` still finds the
+// property. A name with no matching property is an attribute.
+test('$ writes a property matched regardless of case, else an attribute', () => {
+    const el = wrapperWithRuntime({ locked: false, tip: 'hi' });
+    const input = document.createElement('input');
+    input.setAttribute('$readonly', 'locked');
+    input.setAttribute('$data-tip', 'tip');
+    el.append(input);
+    wake(el, rootContext(el));
+
+    expect(input.readOnly).toBe(false);
+    expect(input.hasAttribute('readonly')).toBe(false);
+    expect(input.getAttribute('data-tip')).toBe('hi');
+});
+
 test('nullish text bindings clear stale DOM text', () => {
     let label: string | null = 'Ready';
     const clear = action(() => { label = null; });

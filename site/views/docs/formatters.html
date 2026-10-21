@@ -114,7 +114,9 @@ export const sortedPeople = () =&gt; {
         the static argument string from the query param. Register it before
         the views that use it wake: a param that is not a registered formatter
         (or owned by the directive, like <code>*list</code>'s
-        <code>key</code>) throws.
+        <code>key</code>) throws. Registering a name that is already taken
+        throws too, built-ins included: to replace one, such as
+        <code>date</code> for another locale, <code>delete</code> it first.
     </p>
 
     <pre><code data-title="formatters.js">import { DW_FORMATTERS } from 'data-wrapper';

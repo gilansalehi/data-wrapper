@@ -144,6 +144,9 @@ export const increment = action(() => {
 });
 ```
 
+Bindings compare by `Object.is`, so reassign arrays and objects
+(`todos = [...todos, x]`); `todos.push(x)` does not update `*list="todos"`.
+
 If a mutation happens outside an action, call `flush()`:
 
 ```js

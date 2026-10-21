@@ -223,7 +223,34 @@ export const captureSlots = (wrapper: Element): CapturedSlots => {
 
 // --- registries --------------------------------------------------------------
 
-export const DW_DIRECTIVES = new Map<string, DirectiveHandler>();
+// A registry is a Map whose `set` refuses what can never work, the way
+// `customElements.define` does: a name no binding can reach, or one already
+// taken. To replace an entry on purpose, `delete` it first.
+class Registry<V> extends Map<string, V> {
+    private readonly kind:  string;
+    private readonly valid: RegExp;
+    private readonly rule:  string;
+
+    constructor(kind: string, valid: RegExp, rule: string) {
+        super();
+        this.kind  = kind;
+        this.valid = valid;
+        this.rule  = rule;
+    }
+
+    override set(name: string, value: V): this {
+        if (!this.valid.test(name))
+            throw new Error(`data-wrapper: ${this.kind} name "${name}" can never match: ${this.rule}`);
+        if (this.has(name))
+            throw new Error(`data-wrapper: ${this.kind} "${name}" is already registered; delete it first to replace it`);
+        return super.set(name, value);
+    }
+}
+
+// Directive names come from attribute names, which the HTML parser lowercases.
+export const DW_DIRECTIVES: Map<string, DirectiveHandler> = new Registry(
+    'directive', /^[a-z][a-z0-9_.-]*$/, 'attribute names are lowercase',
+);
 
 const text = (value: unknown): string =>
     value == null ? '' : String(value);
@@ -313,7 +340,11 @@ const uniqueValue = (value: unknown, arg: unknown): unknown => {
     });
 };
 
-export const DW_FORMATTERS = new Map<string, Formatter>([
+// Formatter names are query-param keys, so they can't hold URL delimiters.
+export const DW_FORMATTERS: Map<string, Formatter> = new Registry(
+    'formatter', /^[^\s&=?#/]+$/, 'query-param keys cannot contain whitespace, &, =, ?, #, or /',
+);
+for (const [name, fn] of [
     ['bool',     (v, arg) => boolLabel(v, arg, 'true', 'false')],
     ['default',  (v, arg) => v == null || v === '' ? text(arg) : v],
     ['case',     caseText],
@@ -348,7 +379,7 @@ export const DW_FORMATTERS = new Map<string, Formatter>([
     ['time',     v => dateValue(v)?.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) ?? ''],
     ['datetime', v => dateValue(v)?.toLocaleString('en-US') ?? ''],
     ['json',     v => { try { return JSON.stringify(v) ?? ''; } catch { return text(v); } }],
-]);
+] as [string, Formatter][]) DW_FORMATTERS.set(name, fn);
 
 export const PROP_ALIASES: Record<string, string> = {
     text:       'textContent',
@@ -401,15 +432,45 @@ const isAllowedUrl = (prop: string, val: unknown): boolean => {
     return URL_SCHEMES_COMMON.has(scheme) || (URL_SCHEMES_EXTRA[prop]?.has(scheme) ?? false);
 };
 
-const setProp = (el: Element, prop: string, val: unknown) => {
-    const urlProp = prop.toLowerCase();
-    if (URL_ATTRS.has(urlProp) && !isAllowedUrl(urlProp, val)) {
-        console.warn(`data-wrapper: blocked disallowed URL scheme in ${prop}="${String(val)}"`);
-        return;
+// The parser lowercases attribute names, so `$ariaLabel` arrives as
+// `arialabel`. `$` matches it case-insensitively against the element's
+// writable properties (`ariaLabel`, `tabIndex`, `readOnly`) and writes the
+// property; with no match it sets the attribute. Methods never match.
+const writable = (d: PropertyDescriptor) =>
+    !!d.set || (!!d.writable && typeof d.value !== 'function');
+
+const propIndex = new WeakMap<object, Map<string, string>>();
+
+const indexProps = (obj: object, index: Map<string, string>) => {
+    for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(obj)))
+        if (writable(d) && !index.has(k.toLowerCase())) index.set(k.toLowerCase(), k);
+};
+
+const propertyFor = (el: Element, name: string): string | null => {
+    const own = new Map<string, string>();
+    indexProps(el, own);
+    const proto = Object.getPrototypeOf(el);
+    let index = propIndex.get(proto);
+    if (!index) {
+        index = new Map();
+        for (let o = proto; o; o = Object.getPrototypeOf(o)) indexProps(o, index);
+        propIndex.set(proto, index);
     }
-    const value = prop === 'textContent' ? String(val ?? '') : val;
-    if (prop in el) (el as unknown as Record<string, unknown>)[prop] = value;
-    else el.setAttribute(prop, String(val));
+    const key = name.toLowerCase();
+    return own.get(key) ?? index.get(key) ?? null;
+};
+
+const setter = (el: Element, name: string): Sub => {
+    const prop    = propertyFor(el, name);
+    const urlProp = name.toLowerCase();
+    return val => {
+        if (URL_ATTRS.has(urlProp) && !isAllowedUrl(urlProp, val)) {
+            console.warn(`data-wrapper: blocked disallowed URL scheme in ${name}="${String(val)}"`);
+            return;
+        }
+        if (prop) (el as unknown as Record<string, unknown>)[prop] = prop === 'textContent' ? String(val ?? '') : val;
+        else el.setAttribute(name, String(val));
+    };
 };
 
 export const bind = (el: Element, prop: string): Sub => {
@@ -434,12 +495,12 @@ export const bind = (el: Element, prop: string): Sub => {
     }
     if (prop === 'class') {
         const base = el.className;
+        const set  = setter(el, 'className');
         return v => { if (v == null) return;
-            setProp(el, 'className', (base + ' ' + String(v)).replace(/\s+/g, ' ').trim());
+            set((base + ' ' + String(v)).replace(/\s+/g, ' ').trim());
         };
     }
-    const alias = PROP_ALIASES[prop] || prop;
-    return v => setProp(el, alias, v);
+    return setter(el, PROP_ALIASES[prop] || prop);
 };
 
 // --- wire / wake -------------------------------------------------------------

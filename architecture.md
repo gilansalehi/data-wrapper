@@ -233,8 +233,11 @@ params are consumed first; every remaining param must be a registered
 formatter or it throws.
 
 **I7. Registries validate.** `DW_DIRECTIVES` / `DW_FORMATTERS` keep the `Map`
-API but `set()` throws on names the HTML parser can't produce (uppercase) and
-on redefinition — `customElements.define` semantics.
+API but `set()` throws on names no binding can reach and on redefinition —
+`customElements.define` semantics. Directive names come from attribute names,
+so uppercase is unreachable; formatter names are query-param keys, which keep
+their case, so only URL delimiters are unreachable there (refined in ticket
+035).
 
 **I7a. `$name` → property if one matches, else attribute** (user,
 2026-10-19). The parser hands us `$ariaLabel` as `arialabel`. `$` looks the
@@ -283,9 +286,10 @@ Each step keeps `bun run review` green and lands the docs that become true.
 3. **Directive API + port built-ins (G6, G7, G9).** *Done — ticket 033
    (2026-10-20); built-ins live in `directives.ts` on the public API.* Extensibility is locked when
    `*list`/`*if`/`*src` import nothing private.
-4. **One cell (G8).** *Implemented — ticket 034 (2026-10-20).* `Cells` is the
+4. **One cell (G8).** *Done — ticket 034 (2026-10-20).* `Cells` is the
    one observable; runtimes and rows are both cell sets.
-5. **Loud registries + docs (G10–G13).** Independent; can ride along anywhere.
+5. **Loud registries + docs (G10–G13).** *Implemented — ticket 035
+   (2026-10-20).*
 
 Note: you asked for extensibility first. It's step 3 here because it can't be
 expressed until the owner tree exists — steps 1–2 are its foundations, not a

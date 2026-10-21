@@ -28,6 +28,8 @@ Core facts:
 - Named module exports are shared component state. A default export factory
   creates per-wrapper instance state.
 - Use `action()` or `flush()` after mutations so active bindings update.
+- Bindings compare by `Object.is`: reassign arrays/objects
+  (`todos = [...todos, x]`), don't mutate them (`todos.push(x)` won't update).
 - Loaded view URLs are trusted code and must remain same-origin.
 - Multi-page projects use a physical `index.html` document per route plus a
   shared layout view composed through `*src`. A client-side router is only

@@ -24,7 +24,7 @@ Observable consequences:
 
 ## Status (2026-10-20)
 
-Implemented, awaiting the user's test run.
+**Done.** 85 tests green (user, 2026-10-20).
 
 - `engine.ts` — new `Cells` class (`subscribe`, `flush`, `clear`;
   `Cells.live` is the set `flush()` visits). A set is live while anything

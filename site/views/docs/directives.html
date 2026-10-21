@@ -64,6 +64,12 @@
         directive returns an updater function; data-wrapper calls that updater
         immediately and again whenever the bound value changes.
     </p>
+    <p>
+        Registration works like <code>customElements.define</code>: a name
+        with uppercase letters throws (HTML lowercases attribute names, so it
+        could never match), and so does a name that is already registered. To
+        replace a directive on purpose, <code>delete</code> it first.
+    </p>
 
     <pre><code data-title="directives.js">import { DW_DIRECTIVES } from 'data-wrapper';
 

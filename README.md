@@ -67,9 +67,11 @@ content.
 
 data-wrapper does not track individual property reads. Instead, each component
 runtime re-reads the bindings that are currently connected to the DOM whenever a
-flush runs. That makes the model explicit: mutate state inside an `action()`
-wrapper, or call `flush()` manually after a mutation that happens outside an
-action.
+flush runs. That makes the model explicit: change state inside an `action()`
+wrapper, or call `flush()` manually after a change that happens outside an
+action. A binding updates when the value it reads changes by `Object.is`, so
+reassign arrays and objects rather than mutating them (`todos = [...todos, x]`,
+not `todos.push(x)`) — React's rule.
 
 ```js
 import { action, flush } from 'data-wrapper';
@@ -200,7 +202,8 @@ The example above is equivalent to:
 ```
 
 If an input resolves to a parent binding, the prop is a stable function reader.
-If no binding resolves, the prop is a static string. Inputs are not automatically
+If no binding resolves, the prop is a static value, parsed with `JSON.parse`
+when it can be (`start=5` is the number `5`; `theme=light` stays a string). Inputs are not automatically
 added to the child's template binding namespace; the factory decides what to
 expose.
 

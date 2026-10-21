@@ -61,6 +61,16 @@
     </p>
 
     <p>
+        A <code>$</code> binding writes the element's property when it has one
+        and sets the attribute otherwise. HTML lowercases attribute names, so
+        the property is matched regardless of case: <code>$readOnly</code>
+        writes <code>readOnly</code>, <code>$tabIndex</code> writes
+        <code>tabIndex</code>. Names with no matching property, like
+        <code>$aria-label</code> or <code>$data-state</code>, become
+        attributes.
+    </p>
+
+    <p>
         Directives use the same binding names, but they control structure
         instead of writing one property. A <code>*list</code> directive reads an
         array and renders its template once for each item. Inside that template,

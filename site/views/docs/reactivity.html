@@ -29,7 +29,7 @@
     </p>
 
     <p>
-        That makes the model simple: mutate your state, then make sure a flush
+        That makes the model simple: change your state, then make sure a flush
         happens. Event bindings do this for you. Code that runs outside an event
         binding can use <code>action()</code> or call <code>flush()</code>
         manually.
@@ -54,6 +54,22 @@
         data-wrapper re-reads <code>count</code> and <code>doubled</code>. A
         function used as a value is called during that read, so derived values
         can stay as ordinary JavaScript functions.
+    </p>
+
+    <h3>Reassign, don't mutate</h3>
+    <p>
+        A binding updates when the value it reads is no longer
+        <code>Object.is</code>-equal to the last one — React's rule. Primitives
+        compare by value; arrays and objects compare by reference. So
+        <code>todos.push(item)</code> leaves <code>*list="todos"</code> as it
+        was: it still reads the same array. Reassign instead:
+        <code>todos = [...todos, item]</code>.
+    </p>
+    <p>
+        A binding that reads a field reads the field itself, so in-place edits
+        there do show up: <code>$text="cart/total"</code> after
+        <code>cart.total = 5</code>, or a row's <code>$checked="./done"</code>
+        after <code>todo.done = true</code>.
     </p>
 
     <h3><code>action()</code></h3>

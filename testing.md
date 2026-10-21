@@ -130,7 +130,7 @@ The guarantees 1.0 commits to. Each is one test unless noted.
 - A resolved input is a stable function reader backed by the parent source; a
   literal input is a stable value.
 - `?date=dateAlias` aliases the parent binding `dateAlias` to the child prop
-  `date`; `?start=5` yields the static string `"5"` when no binding resolves.
+  `date`; `?start=5` yields the number `5` (JSON-parsed) when no binding resolves.
 - Unresolved input expressions become static literals and do not warn.
 - `props.url` is reserved and always contains the full `src` string.
 - A template can bind an input only after the factory returns it as an instance
