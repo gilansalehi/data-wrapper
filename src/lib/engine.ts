@@ -7,10 +7,13 @@ export type Sub      = (value: unknown) => void;
 export type Subs     = Sub[];
 export type Station  = Record<string, Subs>;
 export type Item     = Record<string, unknown>;
-export type Row      = { node: Element; item: Item; subs: Station; unsubs: Off[] };
-export type ListCache = Map<Element, Map<unknown, Row>>;
+export type Row      = { node: Element; item: Item; subs: Station; ctx: BindingContext; dispose: Off };
 export type CapturedSlots = Readonly<Record<string, readonly ChildNode[]>>;
 
+// A binding context is both a name scope and a lifetime owner. `unsubs` holds
+// everything this context owns — subscriptions, listeners, DOM it inserted,
+// and the disposers of its child contexts — so disposing a context disposes
+// its whole subtree. The root context's list is `wrapper._unsubs`.
 export type BindingContext = {
     wrapper: Wrapper;
     scope:   SourceScope | null;
@@ -37,7 +40,6 @@ export type ComponentBindingRuntime = SourceScope & {
 
 export type Wrapper = HTMLElement & {
     _unsubs:     Off[];
-    _listCache:  ListCache;
     _component?: ComponentBindingRuntime;
     _loadedSrc?: string;
 };
@@ -62,11 +64,18 @@ export type WrapperLoader    = (wrapper: Wrapper, src: string, ctx?: BindingCont
 export const rootContext = (wrapper: Wrapper): BindingContext =>
     ({ wrapper, scope: wrapper._component ?? null, parent: null, unsubs: wrapper._unsubs });
 
-const childContext = (parent: BindingContext, row: Row): BindingContext =>
-    ({ wrapper: parent.wrapper, scope: rowScope(row), parent, unsubs: row.unsubs });
-
-const blockContext = (parent: BindingContext, unsubs: Off[]): BindingContext =>
-    ({ wrapper: parent.wrapper, scope: null, parent, unsubs });
+// A child owner. Its disposer is registered with the parent, so it runs when
+// the parent is disposed; disposing it first unregisters it.
+const ownedContext = (parent: BindingContext, scope: SourceScope | null): [BindingContext, Off] => {
+    const ctx: BindingContext = { wrapper: parent.wrapper, scope, parent, unsubs: [] };
+    const dispose = () => {
+        const i = parent.unsubs.indexOf(dispose);
+        if (i !== -1) parent.unsubs.splice(i, 1);
+        unwire(ctx.unsubs);
+    };
+    parent.unsubs.push(dispose);
+    return [ctx, dispose];
+};
 
 // The row scope `depth` rows up: 0 is the nearest row (`./`), 1 its parent (`../`).
 const rowScopeAt = (ctx: BindingContext, depth: number): SourceScope | null => {
@@ -87,11 +96,8 @@ const rootScope = (ctx: BindingContext): SourceScope | null => {
 export const nearestItem = (ctx: BindingContext): Item | undefined =>
     rowScopeAt(ctx, 0)?.item?.();
 
-const ownerUnsubs = (ctx: BindingContext): Off[] =>
-    ctx.unsubs;
-
 const own = (ctx: BindingContext, off: Off) => {
-    ownerUnsubs(ctx).push(off);
+    ctx.unsubs.push(off);
 };
 
 // --- station primitives ------------------------------------------------------
@@ -106,11 +112,11 @@ export const publish = (st: Station, ch: string, value: unknown) => {
     for (const sub of [...(st[ch] ?? [])]) sub(value);
 };
 
-export const unwire = (offs: Off[]) => { for (const off of offs) off(); offs.length = 0; };
+// Empties the list before running it, so a child disposer that unregisters
+// itself mid-run can't make the loop skip a sibling.
+export const unwire = (offs: Off[]) => { for (const off of offs.splice(0)) off(); };
 
 export const unwake = (wrapper: Wrapper) => {
-    for (const cache of wrapper._listCache.values())
-        for (const row of cache.values()) unwire(row.unsubs);
     unwire(wrapper._unsubs);
     for (const el of wakeNodes(wrapper)) el.removeAttribute(LIVE);
 };
@@ -554,9 +560,18 @@ export const wake = (
 
 // --- *list + *if (directives on <template>) ----------------------------------
 
+// A row is a child owner of the list's context; it owns its node, so
+// disposing the row detaches it.
+const createRow = (ctx: BindingContext, node: Element, item: Item): Row => {
+    const row = { node, item, subs: {} } as Row;
+    [row.ctx, row.dispose] = ownedContext(ctx, rowScope(row));
+    own(row.ctx, () => node.remove());
+    return row;
+};
+
 // reconcile diffs `data` against `cache` by identity (default key: `id`).
 // Existing rows update in place via row.subs publish; new rows clone the
-// template body and wake; missing rows tear down and detach.
+// template body and wake; missing rows are disposed.
 const reconcile = (
     container: Element,
     data:      Item[],
@@ -578,7 +593,7 @@ const reconcile = (
         if (!row) {
             const node = cloneTemplate(tpl)!;
             node.setAttribute('_key', String(id));
-            row = { node, item, subs: {}, unsubs: [] };
+            row = createRow(ctx, node, item);
             cache.set(id, row);
             fresh.push(row);
         } else {
@@ -592,71 +607,62 @@ const reconcile = (
 
     for (const [id, row] of cache) {
         if (active.has(id)) continue;
-        unwire(row.unsubs);
-        row.node.remove();
+        row.dispose();
         cache.delete(id);
     }
 
-    for (const row of fresh) wakeNode(row.node, childContext(ctx, row));
+    for (const row of fresh) wakeNode(row.node, row.ctx);
 };
 
 // `*list` lives on the <template>. The template's body is the row; the
 // template's parent is the container. The template itself never renders.
-const listDirective: DirectiveHandler = ({ ctx, el, params, wake, cleanup }) => {
+// Each list keeps its own rows; they are owned by the list's context, so the
+// surrounding teardown disposes them.
+const listDirective: DirectiveHandler = ({ ctx, el, params, wake }) => {
     const tpl       = el as HTMLTemplateElement;
     const container = tpl.parentElement;
     if (!container) return () => {};
 
-    const wrapper = ctx.wrapper;
-    let cache = wrapper._listCache.get(container);
-    if (!cache) { cache = new Map(); wrapper._listCache.set(container, cache); }
-
-    cleanup(() => {
-        for (const row of cache.values()) { unwire(row.unsubs); row.node.remove(); }
-        cache.clear();
-        wrapper._listCache.delete(container);
-    });
-
+    const rows    = new Map<unknown, Row>();
     const keyProp = params.get('key') || 'id';
 
     return value => {
         const items = Array.isArray(value) ? value : [];
-        if (items.length === 0) {
-            for (const row of cache.values()) { unwire(row.unsubs); row.node.remove(); }
-            cache.clear();
-            return;
-        }
-        reconcile(container, items, cache, tpl, keyProp, ctx, wake);
+        reconcile(container, items, rows, tpl, keyProp, ctx, wake);
     };
+};
+
+// Inserts nodes before `anchor` as one child owner of `ctx`: the block owns
+// the nodes, and its elements are woken under it.
+const mountBlock = (
+    anchor: ChildNode,
+    nodes:  ChildNode[],
+    ctx:    BindingContext,
+    wake:   DirectiveContext['wake'],
+): Off => {
+    const [block, dispose] = ownedContext(ctx, null);
+    for (const node of nodes) anchor.parentNode?.insertBefore(node, anchor);
+    own(block, () => { for (const node of nodes) node.remove(); });
+    for (const node of nodes) if (node instanceof Element) wake(node, block);
+    return dispose;
 };
 
 // `*if` also lives on the <template>. Truthy → clone the body in place; falsy →
 // remove it. An anchor comment marks the slot so re-show appends at the same point.
-const ifDirective: DirectiveHandler = ({ ctx, el, wake, cleanup }) => {
+const ifDirective: DirectiveHandler = ({ ctx, el, wake }) => {
     const tpl    = el as HTMLTemplateElement;
     const anchor = document.createComment('dw-if');
     tpl.replaceWith(anchor);
 
-    let live: Element | null = null;
-    let liveUnsubs: Off[] = [];
-
-    const disposeLive = () => {
-        unwire(liveUnsubs);
-        live?.remove();
-        live = null;
-        liveUnsubs = [];
-    };
-    cleanup(disposeLive);
+    let dispose: Off | null = null;
 
     return value => {
-        if (value && !live) {
-            live = cloneTemplate(tpl);
-            if (!live) return;
-            liveUnsubs = [];
-            anchor.parentNode!.insertBefore(live, anchor);
-            wake(live, blockContext(ctx, liveUnsubs));
-        } else if (!value && live) {
-            disposeLive();
+        if (value && !dispose) {
+            const live = cloneTemplate(tpl);
+            if (live) dispose = mountBlock(anchor, [live], ctx, wake);
+        } else if (!value && dispose) {
+            dispose();
+            dispose = null;
         }
     };
 };
@@ -667,80 +673,34 @@ const isChildNode = (value: unknown): value is ChildNode =>
 const isNodeList = (value: unknown): value is readonly ChildNode[] =>
     Array.isArray(value) && value.every(isChildNode);
 
-const insertFragment = (
-    anchor: ChildNode,
-    fragment: DocumentFragment,
-    ctx: BindingContext,
-    wake: DirectiveContext['wake'],
-    unsubs: Off[],
-): ChildNode[] => {
-    const nodes = [...fragment.childNodes];
-    anchor.parentNode?.insertBefore(fragment, anchor);
-    const nextCtx = blockContext(ctx, unsubs);
-    for (const node of nodes)
-        if (node instanceof Element) wake(node, nextCtx);
-    return nodes;
+// What a `*src` value projects: a non-empty string loads a child wrapper;
+// captured nodes project by value; anything else falls back to the template.
+const outletNodes = (value: unknown, tpl: HTMLTemplateElement): ChildNode[] => {
+    const src = typeof value === 'string' ? value.trim() : '';
+    if (src) {
+        const child = document.createElement('data-wrapper');
+        child.setAttribute('src', src);
+        return [child];
+    }
+    const projected = isChildNode(value) ? [value]
+        : isNodeList(value) && value.length ? [...value]
+        : null;
+    if (!projected) return [...(tpl.content.cloneNode(true) as DocumentFragment).childNodes];
+    for (const node of projected) if (node instanceof Element) node.removeAttribute('slot');
+    return projected;
 };
 
-// `*src` is a composition outlet. A resolved URL string loads a child wrapper;
-// captured child nodes project by value; otherwise the template body is fallback.
-const srcDirective: DirectiveHandler = ({ ctx, el, wake, cleanup }) => {
+// `*src` is a composition outlet: each new value replaces the outlet's block.
+const srcDirective: DirectiveHandler = ({ ctx, el, wake }) => {
     const tpl    = el as HTMLTemplateElement;
     const anchor = document.createComment('dw-src');
     tpl.replaceWith(anchor);
 
-    let liveNodes: ChildNode[] = [];
-    let liveUnsubs: Off[] = [];
-
-    const disposeLive = () => {
-        unwire(liveUnsubs);
-        for (const node of liveNodes) node.remove();
-        liveNodes = [];
-        liveUnsubs = [];
-    };
-    cleanup(disposeLive);
+    let dispose: Off | null = null;
 
     return value => {
-        disposeLive();
-        liveUnsubs = [];
-
-        if (typeof value === 'string') {
-            const src = value.trim();
-            if (src && anchor.parentNode) {
-                const child = document.createElement('data-wrapper');
-                child.setAttribute('src', src);
-                anchor.parentNode.insertBefore(child, anchor);
-                liveNodes = [child];
-                wake(child, blockContext(ctx, liveUnsubs));
-                return;
-            }
-        }
-
-        if (isChildNode(value)) {
-            if (value instanceof Element) value.removeAttribute('slot');
-            anchor.parentNode?.insertBefore(value, anchor);
-            liveNodes = [value];
-            if (value instanceof Element) wake(value, blockContext(ctx, liveUnsubs));
-            return;
-        }
-
-        if (isNodeList(value) && value.length) {
-            const fragment = document.createDocumentFragment();
-            for (const node of value) {
-                if (node instanceof Element) node.removeAttribute('slot');
-                fragment.append(node);
-            }
-            liveNodes = insertFragment(anchor, fragment, ctx, wake, liveUnsubs);
-            return;
-        }
-
-        liveNodes = insertFragment(
-            anchor,
-            tpl.content.cloneNode(true) as DocumentFragment,
-            ctx,
-            wake,
-            liveUnsubs,
-        );
+        dispose?.();
+        dispose = mountBlock(anchor, outletNodes(value, tpl), ctx, wake);
     };
 };
 

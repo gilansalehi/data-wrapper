@@ -274,12 +274,13 @@ Docs state React's rule plainly: reassign, don't mutate.
 
 Each step keeps `bun run review` green and lands the docs that become true.
 
-1. **Address + resolver + event model (G1–G3a).** *Implemented in ticket 031
-   (2026-10-20); closed once `bun run review` and the browser pass are green.* Smallest, purely internal, unblocks
-   everything that reads bindings.
-2. **Owner tree (G4–G6).** Fixes two reasoned bugs; prerequisite for the
-   extensibility lock.
-3. **Directive API + port built-ins (G7, G9).** Extensibility is locked when
+1. **Address + resolver + event model (G1–G3a).** *Done — ticket 031,
+   `bun run review` green 2026-10-20.*
+2. **Owner tree (G4, G5).** *Implemented — ticket 032 (2026-10-20).* Every
+   context owns its subscriptions, inserted DOM, and child contexts;
+   `_listCache` is gone. G6 (custom directives can't create owners) needs the
+   public `block()`/`row()` API, so it moves to step 3.
+3. **Directive API + port built-ins (G6, G7, G9).** Extensibility is locked when
    `*list`/`*if`/`*src` import nothing private.
 4. **One cell (G8).** Easier once rows are ordinary owners.
 5. **Loud registries + docs (G10–G13).** Independent; can ride along anywhere.

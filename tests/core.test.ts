@@ -12,7 +12,7 @@ import {
 } from '../src/lib/index.ts';
 
 // A detached <data-wrapper> never fires connectedCallback, so each test drives
-// wake() explicitly. _unsubs / _listCache come from the element's constructor.
+// wake() explicitly. _unsubs comes from the element's constructor.
 const mount = (
     html:      string,
     module:    Record<string, unknown>,
@@ -196,6 +196,23 @@ test('*list renders, reorders, and removes rows from a compact template', () => 
     flush();
 
     expect(rowText(el)).toEqual(['C', 'A']);
+});
+
+test('sibling *list templates in one container keep their own rows', () => {
+    let fruits = [{ id: 'f1', label: 'apple' }];
+    let veg    = [{ id: 'v1', label: 'kale' }];
+    const setFruits = action((next: typeof fruits) => { fruits = next; });
+    const el = wrapperWithRuntime({ get fruits() { return fruits; }, get veg() { return veg; } });
+    const row = () => { const li = document.createElement('li'); li.setAttribute('$text', './label'); return li; };
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'fruits', row()), structuralTemplate('list', 'veg', row()));
+    el.append(ul);
+    wake(el, rootContext(el));
+
+    setFruits([{ id: 'f1', label: 'apple' }, { id: 'f2', label: 'pear' }]);
+    flush();
+
+    expect(rowText(el).sort()).toEqual(['apple', 'kale', 'pear']);
 });
 
 test('removing a row tears down subscriptions created by nested lists', () => {

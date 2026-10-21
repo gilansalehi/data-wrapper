@@ -5,7 +5,6 @@ import {
     unwake,
     wake,
     type BindingContext,
-    type ListCache,
     type Wrapper,
     type WrapperLoader,
 } from './engine.ts';
@@ -189,7 +188,6 @@ const isNestedWrapper = (wrapper: HTMLElement): boolean =>
 
 export class DataWrapper extends HTMLElement {
     declare _unsubs:     Off[];
-    declare _listCache:  ListCache;
     declare _component?: ComponentRuntime;
     declare _loadedSrc?: string;
     private _disconnectQueued = false;
@@ -197,7 +195,6 @@ export class DataWrapper extends HTMLElement {
     constructor() {
         super();
         this._unsubs    = [];
-        this._listCache = new Map();
     }
 
     connectedCallback() {
@@ -299,7 +296,6 @@ export const load: WrapperLoader = async (wrapper: Wrapper, src: string, ctx?: B
     wrapper.innerHTML = '';
     wrapper.append(tpl.content);
     wrapper._unsubs    = factoryUnsubs;
-    wrapper._listCache = new Map();
     wrapper._component = componentModule
         ? new ComponentRuntime(wrapper, componentModule, instance)
         : undefined;

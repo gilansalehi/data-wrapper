@@ -71,7 +71,7 @@ tests/
   inputs.test.ts     004/008/009/010: props-facing behavior, `/key`, parent/cross/reserved inputs
 ```
 
-A test "wrapper" is a detached element carrying `_unsubs`, `_listCache`, and an
+A test "wrapper" is a detached element carrying `_unsubs` and an
 optional `_component`; constructing it detached avoids `connectedCallback` firing
 so each test drives `wake`/`load` explicitly.
 

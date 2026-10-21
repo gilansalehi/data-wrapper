@@ -7,8 +7,8 @@ Closes gaps G1, G2, G3, G3a.
 
 ## Status (2026-10-20)
 
-Implemented, awaiting the user's test run and browser pass. Pre-implementation
-run matched the prediction table below exactly (72 pass / 6 fail).
+**Done.** `bun run review` green (user, 2026-10-20). Pre-implementation run
+matched the prediction table below exactly (72 pass / 6 fail).
 
 - `utils.ts` — `pURL` returns `{ scope, depth, path, bare, params, host,
   protocol }`; `isRel`/`parent` are gone. The `BARE_*` regexes moved here and

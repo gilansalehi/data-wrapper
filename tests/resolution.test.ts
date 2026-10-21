@@ -6,7 +6,7 @@ import { ComponentRuntime } from '../src/lib/component.ts';
 import { rootContext, wake, type Wrapper } from '../src/lib/engine.ts';
 
 // A detached <data-wrapper> never fires connectedCallback, so each test drives
-// wake() explicitly. The element's _unsubs/_listCache come from its constructor.
+// wake() explicitly. The element's _unsubs comes from its constructor.
 const mount = (
     html:     string,
     module:   Record<string, unknown>,
