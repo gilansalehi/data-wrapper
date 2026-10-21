@@ -1,5 +1,5 @@
 import { p, on, readPath, type Off, type pURL } from './utils.ts';
-import { action } from './component.ts';
+import { action, isAction } from './component.ts';
 import { ifDirective, listDirective, srcDirective } from './directives.ts';
 
 // --- types -------------------------------------------------------------------
@@ -629,6 +629,18 @@ const wireEvent = (el: Element, attr: Attr, address: pURL, ctx: BindingContext) 
     }, el));
 };
 
+// `$` and `*` read a function export as a computed value, calling it on every
+// flush. An `action()` schedules a flush when called, so reading one as a value
+// loops; it is a writer, and writers belong on `@`. Plain functions can't be
+// told apart from computed values, so only `action()`-wrapped ones are caught.
+const refuseAction = (source: Source, attr: Attr) => {
+    if (!isAction(source.ref())) return;
+    throw new Error(
+        `data-wrapper: ${attr.name}="${attr.value}" reads an action as a value; ` +
+        `bind actions with @event (e.g. @click="${attr.value}")`
+    );
+};
+
 export const wire = (
     el:   Element,
     attr: Attr,
@@ -647,6 +659,7 @@ export const wire = (
         const format = formatter(dwrl.params, [], attr);
         const source = resolveValue(ctx, dwrl, value);
         if (!source) return;
+        refuseAction(source, attr);
         const set = bind(el, prop);
         own(ctx, source.subscribe(v => set(format(v))));
         return;
@@ -658,6 +671,7 @@ export const wire = (
         const format = formatter(dwrl.params, handler.params ?? [], attr);
         const source = resolveValue(ctx, dwrl, value);
         if (!source) return;
+        refuseAction(source, attr);
         const updater = handler({
             ...dwrl,
             ctx,

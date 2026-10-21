@@ -129,6 +129,9 @@ const _scheduleFlush = () => {
 const ACTION = Symbol('dw:action');
 type Fn = (...args: any[]) => any;
 
+export const isAction = (value: unknown): boolean =>
+    typeof value === 'function' && !!(value as Fn & { [ACTION]?: true })[ACTION];
+
 // `action(fn)` wraps a function so every call schedules a global flush after
 // it returns; if the call returns a Promise, the flush also runs after the
 // Promise resolves. `action({a, b})` wraps each value in the object and

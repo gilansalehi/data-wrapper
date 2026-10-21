@@ -189,3 +189,16 @@ test('@ bindings that trigger each other on one element each run once', () => {
     expect(pings).toBe(1);
     expect(pongs).toBe(1);
 });
+
+// Reading an action as a value would run it every flush, and its flush would
+// schedule the next one. Wiring refuses it.
+test('binding an action() with $ or * throws', () => {
+    const save = action(() => {});
+    const bindIt = (attrs: Record<string, string>) => {
+        const wrapper = wrapperWithRuntime({ save });
+        wrapper.append(el('span', attrs));
+        wake(wrapper, rootContext(wrapper));
+    };
+    expect(() => bindIt({ '$text': 'save' })).toThrow(/@event/);
+    expect(() => bindIt({ '*if': 'save' })).toThrow(/@event/);
+});

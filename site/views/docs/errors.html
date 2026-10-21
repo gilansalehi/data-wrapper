@@ -38,6 +38,26 @@ window.addEventListener('error', event =&gt; {
     throw new Error('Could not initialize customer card');
 };</code></pre>
 
+    <h3>Wiring errors</h3>
+    <p>
+        Some mistakes can never work, so wiring throws instead of guessing:
+    </p>
+    <ul>
+        <li>An unknown query param, such as <code>$text="name?trimm"</code>.
+            Every param must be a registered formatter or one the consumer
+            owns (<code>key</code> on <code>*list</code>,
+            <code>prevent</code>/<code>stop</code>/<code>immediate</code> on
+            <code>@</code>).</li>
+        <li>An <code>action()</code> read as a value, such as
+            <code>$text="save"</code>. Actions are writers; bind them with
+            <code>@event</code>. Plain functions are read as computed
+            values, so only <code>action()</code>-wrapped ones are caught.</li>
+        <li>A blocked sink: <code>$innerHTML</code>, <code>$outerHTML</code>,
+            or <code>$on…</code>.</li>
+        <li>An unknown directive name, or registering a directive or
+            formatter name that is unreachable or already taken.</li>
+    </ul>
+
     <h3>Lookup misses</h3>
     <p>
         A missing binding is handled differently from a broken load. If a normal
@@ -55,6 +75,14 @@ window.addEventListener('error', event =&gt; {
         the target element untouched if the wrapper or binding cannot be found.
         A missing cross-wrapper child input warns and is omitted from
         <code>props</code>.
+    </p>
+
+    <p>
+        An <code>@</code> binding whose name is not a function still
+        dispatches its event (so a parent can listen for it) and warns. A child
+        input that names no binding is a deliberate literal —
+        <code>?start=5</code> — so it is JSON-parsed when possible and does not
+        warn.
     </p>
 
     <h3>No error boundary</h3>

@@ -118,6 +118,7 @@ Blocked sinks:
 - `$innerHTML` throws. Use `$text` or `$unsafeHTML`.
 - `$outerHTML` throws. Use `$text` or `$unsafeHTML`.
 - `$onclick` and other `$on*` event-handler sinks throw. Use `@click`.
+- `$text="save"` where `save` is an `action()` throws. Use `@click="save"`.
 
 Nullish text clears to an empty string. URL-shaped bound attributes pass a
 scheme allowlist before being written.
@@ -491,6 +492,9 @@ The runtime throws for:
 
 - unknown directives such as `*for`;
 - `$innerHTML`, `$outerHTML`, and `$on*` property bindings;
+- unknown query params (not a formatter, `?key` on `*list`, or an `@` modifier);
+- an `action()`-wrapped function read by `$` or `*` (bind actions with `@`);
+- registering an unreachable or already-taken directive/formatter name;
 - failed view fetches, with status attribution;
 - more than one `script[type="module"][data-module]` in a view;
 - missing `data-module` names;
@@ -502,6 +506,7 @@ The runtime warns for:
 
 - unresolved bindings that render as static literals;
 - unresolved cross-wrapper bindings;
+- `@` bindings whose name is not a function (the event is still dispatched);
 - blocked URL schemes.
 
 

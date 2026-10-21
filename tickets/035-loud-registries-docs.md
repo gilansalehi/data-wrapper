@@ -28,7 +28,7 @@ Step 5 of `architecture.md` §5. Closes G10–G13. Completes the sequence.
 
 ## Status (2026-10-20)
 
-Implemented, awaiting the user's test run.
+**Done.** 87 tests green (user, 2026-10-21).
 
 - `engine.ts`: a `Registry` Map subclass backs both registries (built-in
   formatters go in through `set`). `setProp` is replaced by

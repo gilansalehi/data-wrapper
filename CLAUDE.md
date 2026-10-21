@@ -169,9 +169,9 @@ wrapper.
    reference, so `Object.is` sees no change. The docs mention `Object.is` but
    never say "reassign, don't mutate" outright.
 2. **Actions and computed values are both function exports.** Binding an action
-   with `$` calls it on every flush; an `action`-wrapped one then schedules
-   another flush, which looks like an infinite loop (reasoned from the code,
-   not run).
+   with `$` calls it on every flush. An `action()`-wrapped one would loop, so
+   wiring now throws on it (2026-10-21); a plain function can't be told apart
+   from a computed value and still runs every flush.
 3. ~~Misspelled formatters are silently ignored.~~ Fixed in ticket 033: an
    unknown param throws.
 4. **`*list`/`*if` clone only the template's first element; `*src` inserts the
