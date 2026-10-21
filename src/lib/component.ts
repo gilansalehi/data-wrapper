@@ -1,13 +1,10 @@
 import {
+    Cells,
     firstPathSegment,
     hasOwn,
-    publish,
-    subscribe,
     type CapturedSlots,
     type Source,
     type SourceScope,
-    type Station,
-    type Sub,
 } from './engine.ts';
 import { readPath, type Off } from './utils.ts';
 
@@ -28,35 +25,27 @@ export type ComponentContext = Readonly<{
 export type ComponentFactory =
     (context: ComponentContext) => ComponentInstance | void;
 
-type Output = { read: () => unknown; value: unknown };
-
 const restPath = (path: string): string => {
     const i = path.indexOf('/');
     return i === -1 ? '' : path.slice(i + 1);
 };
 
 // Synchronizes a component module and optional instance with active DOM sinks.
-// Each subscribed output is re-read on every flush; changes publish through
-// the runtime's Station. Actions (invoked by `@` bindings or called directly)
-// run inside a flush boundary so mutations reach subscribers without
+// The runtime is a cell set (see `Cells`) whose reader looks a name up in the
+// instance, then the module. Actions (invoked by `@` bindings or called
+// directly) run inside a flush boundary so mutations reach subscribers without
 // dependency tracking.
 export class ComponentRuntime implements SourceScope {
-    static readonly all = new Set<ComponentRuntime>();
-
     readonly root:     Element;
     readonly module:   ComponentModule;
     readonly instance?: ComponentInstance;
-    readonly station:  Station = {};
 
-    private readonly outputs = new Map<string, Output>();
-    private flushing = false;
-    private pending  = false;
+    private readonly cells = new Cells(name => this.reader(name));
 
     constructor(root: Element, module: ComponentModule, instance?: ComponentInstance) {
         this.root     = root;
         this.module   = module;
         this.instance = instance;
-        ComponentRuntime.all.add(this);
     }
 
     has(name: string): boolean {
@@ -69,49 +58,12 @@ export class ComponentRuntime implements SourceScope {
         return {
             read:      ()   => this.read(name),
             ref:       ()   => this.ref(name),
-            subscribe: (cb) => this.subscribe(name, cb),
+            subscribe: (cb) => this.cells.subscribe(name, cb),
         };
     }
 
     read(name: string): unknown {
         return this.reader(name)();
-    }
-
-    subscribe(name: string, sub: Sub): Off {
-        let output = this.outputs.get(name);
-        if (!output) {
-            const read = this.reader(name);
-            output = { read, value: read() };
-            this.outputs.set(name, output);
-            if (this.flushing) this.pending = true;
-        }
-        const off = subscribe(this.station, name, sub, output.value);
-        return () => {
-            off();
-            if (this.station[name]?.length === 0) {
-                delete this.station[name];
-                this.outputs.delete(name);
-            }
-        };
-    }
-
-    flush(): void {
-        if (this.flushing) { this.pending = true; return; }
-        this.flushing = true;
-        try {
-            do {
-                this.pending = false;
-                for (const [name, output] of [...this.outputs]) {
-                    if (this.outputs.get(name) !== output) continue;
-                    const value = output.read();
-                    if (Object.is(value, output.value)) continue;
-                    output.value = value;
-                    publish(this.station, name, value);
-                }
-            } while (this.pending);
-        } finally {
-            this.flushing = false;
-        }
     }
 
     // The binding itself, uncalled: a function export comes back as the
@@ -124,9 +76,7 @@ export class ComponentRuntime implements SourceScope {
     }
 
     destroy(): void {
-        ComponentRuntime.all.delete(this);
-        this.outputs.clear();
-        for (const k in this.station) delete this.station[k];
+        this.cells.clear();
     }
 
     private hasInstance(name: string): boolean {
@@ -159,11 +109,12 @@ export class ComponentRuntime implements SourceScope {
 
 // --- Public reactivity API ---------------------------------------------------
 
-// Flush every active runtime synchronously: each runtime re-reads its active
-// outputs and publishes changed values via Object.is. Devs call this directly
-// when their mutation happens outside an `action()`-wrapped call.
+// Flush every live cell set synchronously — runtimes and rows alike: each
+// re-reads its subscribed cells and publishes changed values via Object.is.
+// Devs call this directly when their mutation happens outside an
+// `action()`-wrapped call.
 export const flush = (): void => {
-    for (const r of ComponentRuntime.all) r.flush();
+    for (const cells of Cells.live) cells.flush();
 };
 
 // Microtask coalescing: nested action calls within the same task collapse into

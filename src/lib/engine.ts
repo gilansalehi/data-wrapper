@@ -8,9 +8,6 @@ export type Sub      = (value: unknown) => void;
 export type Subs     = Sub[];
 export type Station  = Record<string, Subs>;
 export type Item     = Record<string, unknown>;
-// The per-row state behind a row scope: the current item and the channels its
-// bindings subscribe to.
-type RowState = { item: Item; subs: Station };
 export type CapturedSlots = Readonly<Record<string, readonly ChildNode[]>>;
 
 // A binding context is both a name scope and a lifetime owner. `unsubs` holds
@@ -132,6 +129,73 @@ export const subscribe = (st: Station, ch: string, sub: Sub, value: unknown): Of
 export const publish = (st: Station, ch: string, value: unknown) => {
     for (const sub of [...(st[ch] ?? [])]) sub(value);
 };
+
+// --- cells -------------------------------------------------------------------
+
+type Cell = { read: () => unknown; value: unknown };
+
+// The one observable structure. A cell is a named value with subscribers: it is
+// re-read on every flush and published only when it changed by `Object.is`.
+// Component runtimes and list rows are both cell sets — they differ only in
+// how a name is read. A set is live (visited by `flush()`) while anything
+// subscribes to it, so disposing its bindings is all the teardown it needs.
+export class Cells {
+    static readonly live = new Set<Cells>();
+
+    private readonly cells   = new Map<string, Cell>();
+    private readonly station: Station = {};
+    private readonly reader: (name: string) => () => unknown;
+    private flushing = false;
+    private pending  = false;
+
+    constructor(reader: (name: string) => () => unknown) {
+        this.reader = reader;
+    }
+
+    subscribe(name: string, sub: Sub): Off {
+        let cell = this.cells.get(name);
+        if (!cell) {
+            const read = this.reader(name);
+            cell = { read, value: read() };
+            this.cells.set(name, cell);
+            Cells.live.add(this);
+            if (this.flushing) this.pending = true;
+        }
+        const off = subscribe(this.station, name, sub, cell.value);
+        return () => {
+            off();
+            if (this.station[name]?.length !== 0) return;
+            delete this.station[name];
+            this.cells.delete(name);
+            if (!this.cells.size) Cells.live.delete(this);
+        };
+    }
+
+    flush(): void {
+        if (this.flushing) { this.pending = true; return; }
+        this.flushing = true;
+        try {
+            do {
+                this.pending = false;
+                for (const [name, cell] of [...this.cells]) {
+                    if (this.cells.get(name) !== cell) continue;
+                    const value = cell.read();
+                    if (Object.is(value, cell.value)) continue;
+                    cell.value = value;
+                    publish(this.station, name, value);
+                }
+            } while (this.pending);
+        } finally {
+            this.flushing = false;
+        }
+    }
+
+    clear(): void {
+        Cells.live.delete(this);
+        this.cells.clear();
+        for (const k in this.station) delete this.station[k];
+    }
+}
 
 // Empties the list before running it, so a child disposer that unregisters
 // itself mid-run can't make the loop skip a sibling.
@@ -402,20 +466,24 @@ const formatter = (params: URLSearchParams, consumed: readonly string[], attr: A
 
 const EVENT_MODIFIERS = ['prevent', 'stop', 'immediate'] as const;
 
-// `./key` on a row reads `row.item[key]` and subscribes to `row.subs[key]`.
-const rowSource = (row: RowState, path: string): Source => ({
-    read:      ()   => readPath(row.item, path),
-    ref:       ()   => readPath(row.item, path),
-    subscribe: (cb) => subscribe(row.subs, path, cb, readPath(row.item, path)),
-});
-
 export const firstPathSegment = (path: string): string =>
     path.split('/')[0] ?? '';
 
 export const hasOwn = (obj: object, key: PropertyKey) =>
     Object.prototype.hasOwnProperty.call(obj, key);
 
-const rowScope = (row: RowState): SourceScope => ({
+// A row is a cell set whose reader is `readPath(row.item, path)`: `./key`
+// reads the current item, so a reassigned or mutated field shows up on the
+// next flush like any runtime binding.
+type Row = { item: Item; cells: Cells };
+
+const rowSource = (row: Row, path: string): Source => ({
+    read:      ()   => readPath(row.item, path),
+    ref:       ()   => readPath(row.item, path),
+    subscribe: (cb) => row.cells.subscribe(path, cb),
+});
+
+const rowScope = (row: Row): SourceScope => ({
     source: path => hasOwn(row.item, firstPathSegment(path)) ? rowSource(row, path) : null,
     item:   () => row.item,
 });
@@ -427,13 +495,10 @@ const ownerOf = (parent: BindingContext, scope: SourceScope | null): Owner => {
 
 // The public scope helper: a child owner whose bindings see `item` first.
 const rowOwnerOf = (parent: BindingContext, item: Item): RowOwner => {
-    const row: RowState = { item, subs: {} };
+    const row: Row = { item, cells: new Cells(path => () => readPath(row.item, path)) };
     return {
         ...ownerOf(parent, rowScope(row)),
-        update: next => {
-            row.item = next;
-            for (const ch in row.subs) publish(row.subs, ch, readPath(next, ch));
-        },
+        update: next => { row.item = next; row.cells.flush(); },
     };
 };
 

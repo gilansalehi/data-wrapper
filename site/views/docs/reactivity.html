@@ -139,10 +139,14 @@ setInterval(() =&gt; {
 }, 1000);</code></pre>
 
     <p>
-        <code>flush()</code> is global. It asks every active wrapper runtime to
-        re-read its connected bindings. Each runtime compares new values with
-        the previous values using <code>Object.is</code>, then publishes only
-        the bindings that changed.
+        <code>flush()</code> is global. It asks every active wrapper runtime —
+        and every <code>*list</code> row — to re-read its connected bindings.
+        Each compares new values with the previous values using
+        <code>Object.is</code>, then publishes only the bindings that changed.
+        So a row field changed in place (<code>todo.done = true</code>) shows
+        up on the next flush, and a row whose item is replaced only rewrites
+        the fields that differ — an input the user is typing in keeps its
+        value.
     </p>
 
     <h3>Live demo</h3>

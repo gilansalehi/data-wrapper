@@ -31,7 +31,7 @@ registered formatter, or wiring throws `unknown param "?x" in attr="value"`.
 
 ## Status (2026-10-20)
 
-Implemented, awaiting the user's test run.
+**Done.** 83 tests green (user, 2026-10-20).
 
 - `engine.ts` — `Owner`, `RowOwner`, `DirectiveHandler.params`;
   `ownerOf`/`rowOwnerOf` back `block()`/`row()`. `formatter()` takes the

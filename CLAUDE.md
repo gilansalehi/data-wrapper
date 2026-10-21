@@ -137,7 +137,7 @@ teardown waits a microtask so DOM moves don't destroy the component.
   root (component scope) → `*list` rows (row scope) → `*if`/`*src` blocks (no
   scope, own cleanup list). `resolveSource` walks this chain; bare names
   resolve nearest row → outer rows → instance → module.
-- A `Source` is `{read, subscribe}`. A `Station` is a plain
+- A `Source` is `{read, ref, subscribe}` (`ref` = the binding uncalled, for `@`). A `Station` is a plain
   `channel → subscribers[]` map; `subscribe` calls the subscriber immediately
   with the current value. All cleanup is `Off` functions pushed onto the owning
   context's `unsubs`.
@@ -145,15 +145,18 @@ teardown waits a microtask so DOM moves don't destroy the component.
 - `bind()` enforces the security sinks: `$innerHTML`/`$outerHTML`/`$on*` throw;
   `$unsafeHTML` is the raw-HTML opt-in; bound URL attributes go through a scheme
   allowlist.
-- `*list` reconciles by key (`id` default, else `JSON.stringify(item)`): it
-  updates existing rows in place by publishing to `row.subs`, moves nodes into
-  order, tears down missing rows, and wakes new rows last.
+- `*list` (in `directives.ts`, on the public directive API) reconciles by key
+  (`id` default, else `JSON.stringify(item)`): it `update()`s kept rows, moves
+  nodes into order, disposes missing rows, and wakes new rows last.
 
 ### Reactivity (`component.ts`)
 
-There is no dependency tracking. `ComponentRuntime` keeps one `Output` per
-subscribed binding name. `flush()` re-reads every output on every runtime
-(`ComponentRuntime.all`) and publishes the ones that changed by `Object.is`.
+There is no dependency tracking. Everything observable is a `Cells` set
+(`engine.ts`): one cell per subscribed name, re-read on flush and published
+only on an `Object.is` change. A `ComponentRuntime` is a cell set that reads
+the instance/module; a `*list` row is one that reads `row.item`. `flush()`
+visits every live set (`Cells.live`); a row `update(item)` flushes just that
+row.
 Exports are read through the module namespace, so ES module live bindings are
 the state. Function exports are called with no arguments to get their value
 (that's how computed values work). `action(fn)` schedules a single,
@@ -170,8 +173,8 @@ wrapper.
    with `$` calls it on every flush; an `action`-wrapped one then schedules
    another flush, which looks like an infinite loop (reasoned from the code,
    not run).
-3. **Misspelled formatters are silently ignored** (`formatter()` skips unknown
-   keys), which goes against the loud-throw ethos.
+3. ~~Misspelled formatters are silently ignored.~~ Fixed in ticket 033: an
+   unknown param throws.
 4. **`*list`/`*if` clone only the template's first element; `*src` inserts the
    whole body.** Extra root elements in a list row are silently dropped.
 5. **No bindings inside SVG** (documented in `limitations.html`). The

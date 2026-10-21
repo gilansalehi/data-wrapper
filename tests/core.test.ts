@@ -215,6 +215,46 @@ test('sibling *list templates in one container keep their own rows', () => {
     expect(rowText(el).sort()).toEqual(['apple', 'kale', 'pear']);
 });
 
+// Rows are cells like any runtime binding: re-read on flush, written only on
+// an Object.is change.
+test('a row field changed in place updates on the next flush', () => {
+    const items = [{ id: 1, label: 'a' }];
+    const rename = action(() => { items[0].label = 'b'; });
+    const el = wrapperWithRuntime({ items, rename });
+    const li = document.createElement('li');
+    li.setAttribute('$text', './label');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'items', li));
+    el.append(ul);
+    wake(el, rootContext(el));
+
+    rename();
+    flush();
+
+    expect(rowText(el)).toEqual(['b']);
+});
+
+test('a row update leaves unchanged fields alone', () => {
+    let items = [{ id: 1, name: 'a', n: 1 }];
+    const setItems = action((next: typeof items) => { items = next; });
+    const el = wrapperWithRuntime({ get items() { return items; }, setItems });
+    const input = document.createElement('input');
+    input.setAttribute('$value', './name');
+    input.setAttribute('$title', './n');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'items', input));
+    el.append(ul);
+    wake(el, rootContext(el));
+
+    const field = el.querySelector('input')!;
+    field.value = 'typed';
+    setItems([{ id: 1, name: 'a', n: 2 }]);
+    flush();
+
+    expect(field.title).toBe('2');
+    expect(field.value).toBe('typed');
+});
+
 test('removing a row tears down subscriptions created by nested lists', () => {
     let cleaned = 0;
     DW_DIRECTIVES.set('track-011', ({ cleanup }) => {
