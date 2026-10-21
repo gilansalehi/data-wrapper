@@ -128,7 +128,7 @@ test('an unknown query param throws instead of being ignored', () => {
 });
 
 test('a directive owns the params it declares', () => {
-    let tone: string | null = null;
+    let tone = null as string | null;
     const badge = Object.assign(
         ({ params }: DirectiveContext) => { tone = params.get('tone'); return () => {}; },
         { params: ['tone'] },
