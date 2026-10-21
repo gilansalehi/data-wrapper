@@ -105,13 +105,57 @@ DW_DIRECTIVES.set('badge', ({ el, cleanup }) =&gt; {
     return () =&gt; {};
 });</code></pre>
 
+    <h3>Owners: block() and row()</h3>
     <p>
-        Custom directives cannot create new row scopes in the current API. They
-        can decorate an element, show or hide DOM, create DOM under the context
-        they receive, and clean up after themselves. Scope-introducing behavior,
-        such as rendering one child context per item, is reserved for built-ins
-        like <code>*list</code> until a public scope helper exists.
+        Waking DOM under <code>ctx</code> ties it to the directive's own
+        lifetime, which is right for DOM created once. A directive that
+        re-renders needs to throw the old DOM away with everything bound inside
+        it. <code>block()</code> returns a child owner for that:
+        <code>{ ctx, cleanup, dispose }</code>. Wake new DOM under
+        <code>block.ctx</code>, register the DOM's removal with
+        <code>block.cleanup()</code>, and call <code>block.dispose()</code>
+        before the next render. If the surrounding wrapper or row goes first,
+        the block is disposed with it.
     </p>
+
+    <pre><code data-title="swap.js">DW_DIRECTIVES.set('swap', ({ el, block, wake }) =&gt; {
+    let live = null;
+    return value =&gt; {
+        live?.dispose();
+        live = block();
+        const view = document.createElement('p');
+        view.setAttribute('$text', 'label');
+        el.replaceChildren(view);
+        live.cleanup(() =&gt; view.remove());
+        wake(view, live.ctx);
+    };
+});</code></pre>
+
+    <p>
+        <code>row(item)</code> is the same owner with a name scope: bindings
+        woken under <code>row.ctx</code> resolve against <code>item</code>
+        first, so <code>./label</code> reads <code>item.label</code>, and
+        <code>row.update(next)</code> swaps the item and refreshes them. This
+        is all <code>*list</code> is: the built-ins are written against this
+        public API and nothing else.
+    </p>
+
+    <h3>Params</h3>
+    <p>
+        Every query param on a binding needs an owner. A directive declares the
+        params it reads itself with a <code>params</code> array on the handler,
+        like a custom element's <code>observedAttributes</code>;
+        <code>*list</code> declares <code>key</code>. Every other param must be
+        a registered formatter. Anything else throws, so a typo such as
+        <code>?trimm</code> fails loudly instead of being ignored.
+    </p>
+
+    <pre><code data-title="badge.js">const badge = ({ el, params }) =&gt; {
+    el.dataset.tone = params.get('tone') ?? 'neutral';
+    return value =&gt; { el.textContent = value ?? ''; };
+};
+badge.params = ['tone'];
+DW_DIRECTIVES.set('badge', badge);</code></pre>
 
     <p>
         A directive receives a <code>DirectiveContext</code> object:
@@ -129,16 +173,16 @@ DW_DIRECTIVES.set('badge', ({ el, cleanup }) =&gt; {
             <tr><td><code>ctx</code></td><td>The current binding context.</td></tr>
             <tr><td><code>wake(node, ctx)</code></td><td>Wires directive-created DOM, including any bindings or child wrappers inside it.</td></tr>
             <tr><td><code>cleanup(off)</code></td><td>Registers teardown work with the current context owner.</td></tr>
+            <tr><td><code>block()</code></td><td>Creates a child owner <code>{ ctx, cleanup, dispose }</code> for DOM the directive may replace.</td></tr>
+            <tr><td><code>row(item)</code></td><td>Creates a child owner with a row scope over <code>item</code>, plus <code>update(item)</code>.</td></tr>
         </tbody>
     </table>
 
     <p>
         The public directive exports are <code>DW_DIRECTIVES</code>,
         <code>DirectiveContext</code>, <code>DirectiveHandler</code>,
-        <code>DirectiveUpdater</code>, and <code>nearestItem(ctx)</code>.
-        Low-level row construction and owner subscription arrays are internal;
-        custom directives should use <code>wake()</code> and
-        <code>cleanup()</code> instead.
+        <code>DirectiveUpdater</code>, <code>Owner</code>,
+        <code>RowOwner</code>, and <code>nearestItem(ctx)</code>.
     </p>
 
     <h3>Live demo</h3>

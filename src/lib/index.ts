@@ -21,6 +21,8 @@ export type {
     DispatchDetail,
     Formatter,
     Item,
+    Owner,
+    RowOwner,
 } from './engine.ts';
 
 export { emit, on, p, pURL, q } from './utils.ts';

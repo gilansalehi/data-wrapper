@@ -111,7 +111,10 @@ export const sortedPeople = () =&gt; {
     <p>
         Custom formatters can be registered at startup with
         <code>DW_FORMATTERS</code>. A formatter receives the current value and
-        the static argument string from the query param.
+        the static argument string from the query param. Register it before
+        the views that use it wake: a param that is not a registered formatter
+        (or owned by the directive, like <code>*list</code>'s
+        <code>key</code>) throws.
     </p>
 
     <pre><code data-title="formatters.js">import { DW_FORMATTERS } from 'data-wrapper';

@@ -66,5 +66,3 @@ export const on = (name: string, cb: EventListener, ctx: Ctx = document): Off =>
     return () => ctx.removeEventListener(name, cb);
 };
 
-export const cloneTemplate = (tpl: HTMLTemplateElement): Element | null =>
-    (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild;

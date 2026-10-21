@@ -18,7 +18,7 @@ item, owns its node), and block (one per `*if`/`*src` mount, owns its nodes).
 
 ## Status (2026-10-20)
 
-Implemented, awaiting the user's test run.
+**Done.** 79 tests green (user, 2026-10-20).
 
 - `engine.ts` — `ownedContext(parent, scope)` replaces `childContext` and
   `blockContext`. Rows carry `ctx` + `dispose` instead of `unsubs`.

@@ -370,7 +370,9 @@ Then:
 --------------
 
 Formatters run left-to-right from query params on `$` bindings and `*`
-directive sources. Formatter arguments are static strings.
+directive sources. Formatter arguments are static strings. A param that is
+neither a registered formatter nor owned by the binding (`key` on `*list`, a
+directive's declared `params`, the `@` modifiers) throws — typos fail loudly.
 
 Built-in formatters:
 

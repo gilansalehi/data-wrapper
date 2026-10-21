@@ -1,0 +1,135 @@
+// The built-in directives, written against the public directive API only.
+// Rule: this file imports nothing but types that `index.ts` exports. If a
+// built-in needs something private, the public API is incomplete — fix the
+// API, not this file.
+import type { DirectiveContext, DirectiveHandler, Item, Owner, RowOwner } from './engine.ts';
+
+type Wake = DirectiveContext['wake'];
+
+const firstElement = (tpl: HTMLTemplateElement): Element | null =>
+    (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild;
+
+// Inserts nodes before `anchor` inside `block`: the block owns them, and its
+// elements are woken under it.
+const mount = (block: Owner, anchor: ChildNode, nodes: ChildNode[], wake: Wake): Owner => {
+    for (const node of nodes) anchor.parentNode?.insertBefore(node, anchor);
+    block.cleanup(() => { for (const node of nodes) node.remove(); });
+    for (const node of nodes) if (node instanceof Element) wake(node, block.ctx);
+    return block;
+};
+
+// --- *list -------------------------------------------------------------------
+
+type ListRow = { node: Element; owner: RowOwner };
+
+// `*list` lives on the <template>. The template's body is the row; the
+// template's parent is the container. The template itself never renders.
+// Rows are keyed (default `id`, `?key=field` to override, JSON as a last
+// resort): kept rows update in place, new rows wake last, dropped rows are
+// disposed.
+export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
+    const tpl       = el as HTMLTemplateElement;
+    const container = tpl.parentElement;
+    if (!container) return () => {};
+
+    const rows    = new Map<unknown, ListRow>();
+    const keyProp = params.get('key') || 'id';
+
+    return value => {
+        const items  = (Array.isArray(value) ? value : []) as Item[];
+        const active = new Set<unknown>();
+        const fresh: ListRow[] = [];
+        let cursor: ChildNode | null = tpl.nextSibling;
+
+        for (const item of items) {
+            const id = item[keyProp] ?? JSON.stringify(item);
+            active.add(id);
+
+            let r = rows.get(id);
+            if (!r) {
+                const node = firstElement(tpl)!;
+                node.setAttribute('_key', String(id));
+                const owner = row(item);
+                owner.cleanup(() => node.remove());
+                r = { node, owner };
+                rows.set(id, r);
+                fresh.push(r);
+            } else {
+                r.owner.update(item);
+            }
+            if (r.node.parentNode !== container || (r.node !== cursor && r.node.nextSibling !== cursor))
+                container.insertBefore(r.node, cursor);
+            cursor = r.node.nextSibling;
+        }
+
+        for (const [id, r] of rows) {
+            if (active.has(id)) continue;
+            r.owner.dispose();
+            rows.delete(id);
+        }
+
+        for (const r of fresh) wake(r.node, r.owner.ctx);
+    };
+};
+listDirective.params = ['key'];
+
+// --- *if ---------------------------------------------------------------------
+
+// `*if` also lives on the <template>. Truthy → clone the body in place; falsy →
+// dispose it. An anchor comment marks the slot so re-show lands at the same point.
+export const ifDirective: DirectiveHandler = ({ el, block, wake }) => {
+    const tpl    = el as HTMLTemplateElement;
+    const anchor = document.createComment('dw-if');
+    tpl.replaceWith(anchor);
+
+    let live: Owner | null = null;
+
+    return value => {
+        if (value && !live) {
+            const node = firstElement(tpl);
+            if (node) live = mount(block(), anchor, [node], wake);
+        } else if (!value && live) {
+            live.dispose();
+            live = null;
+        }
+    };
+};
+
+// --- *src --------------------------------------------------------------------
+
+const isChildNode = (value: unknown): value is ChildNode =>
+    value instanceof Node && 'remove' in value;
+
+const isNodeList = (value: unknown): value is readonly ChildNode[] =>
+    Array.isArray(value) && value.every(isChildNode);
+
+// What a `*src` value projects: a non-empty string loads a child wrapper;
+// captured nodes project by value; anything else falls back to the template.
+const outletNodes = (value: unknown, tpl: HTMLTemplateElement): ChildNode[] => {
+    const src = typeof value === 'string' ? value.trim() : '';
+    if (src) {
+        const child = document.createElement('data-wrapper');
+        child.setAttribute('src', src);
+        return [child];
+    }
+    const projected = isChildNode(value) ? [value]
+        : isNodeList(value) && value.length ? [...value]
+        : null;
+    if (!projected) return [...(tpl.content.cloneNode(true) as DocumentFragment).childNodes];
+    for (const node of projected) if (node instanceof Element) node.removeAttribute('slot');
+    return projected;
+};
+
+// `*src` is a composition outlet: each new value replaces the outlet's block.
+export const srcDirective: DirectiveHandler = ({ el, block, wake }) => {
+    const tpl    = el as HTMLTemplateElement;
+    const anchor = document.createComment('dw-src');
+    tpl.replaceWith(anchor);
+
+    let live: Owner | null = null;
+
+    return value => {
+        live?.dispose();
+        live = mount(block(), anchor, outletNodes(value, tpl), wake);
+    };
+};

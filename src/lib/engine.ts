@@ -1,5 +1,6 @@
-import { p, on, readPath, cloneTemplate, type Off, type pURL } from './utils.ts';
+import { p, on, readPath, type Off, type pURL } from './utils.ts';
 import { action } from './component.ts';
+import { ifDirective, listDirective, srcDirective } from './directives.ts';
 
 // --- types -------------------------------------------------------------------
 
@@ -7,7 +8,9 @@ export type Sub      = (value: unknown) => void;
 export type Subs     = Sub[];
 export type Station  = Record<string, Subs>;
 export type Item     = Record<string, unknown>;
-export type Row      = { node: Element; item: Item; subs: Station; ctx: BindingContext; dispose: Off };
+// The per-row state behind a row scope: the current item and the channels its
+// bindings subscribe to.
+type RowState = { item: Item; subs: Station };
 export type CapturedSlots = Readonly<Record<string, readonly ChildNode[]>>;
 
 // A binding context is both a name scope and a lifetime owner. `unsubs` holds
@@ -50,14 +53,32 @@ export type DispatchDetail = {
     item?:         Item;
 };
 
+// A child owner a directive creates. Wake DOM under `ctx`; register anything
+// it should tear down (DOM it inserted, timers) with `cleanup`; `dispose`
+// tears the whole subtree down. The parent's teardown disposes it too.
+export type Owner = {
+    ctx:     BindingContext;
+    cleanup: (off: Off) => void;
+    dispose: Off;
+};
+// A row owner adds a name scope: bindings under `ctx` resolve against the
+// item first. `update(item)` swaps the item and refreshes those bindings.
+export type RowOwner = Owner & { update: (item: Item) => void };
+
 export interface DirectiveContext extends pURL {
     ctx:     BindingContext;
     el:      Element;
     wake:    (node: Element, ctx: BindingContext) => void;
     cleanup: (off: Off) => void;
+    block:   () => Owner;
+    row:     (item: Item) => RowOwner;
 }
 export type DirectiveUpdater = Sub;
-export type DirectiveHandler = (ctx: DirectiveContext) => DirectiveUpdater;
+// `params` lists the query params the directive reads itself (like
+// `observedAttributes`); every other param on the binding must be a formatter.
+export type DirectiveHandler = ((ctx: DirectiveContext) => DirectiveUpdater) & {
+    params?: readonly string[];
+};
 export type Formatter        = (value: unknown, arg?: unknown) => unknown;
 export type WrapperLoader    = (wrapper: Wrapper, src: string, ctx?: BindingContext) => void | Promise<void>;
 
@@ -363,19 +384,26 @@ const TOKENS    = '@$*';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const LIVE      = '_live';
 
-const formatter = (params: URLSearchParams) => {
+// Every param has an owner: the consumer (`key` for `*list`, the event
+// modifiers for `@`) or a registered formatter. Anything else is a typo.
+const unknownParam = (k: string, attr: Attr): never => {
+    throw new Error(`data-wrapper: unknown param "?${k}" in ${attr.name}="${attr.value}"`);
+};
+
+const formatter = (params: URLSearchParams, consumed: readonly string[], attr: Attr) => {
     const steps: ((v: unknown) => unknown)[] = [];
     for (const [k, v] of params) {
-        if (k === 'key' || k === 'prevent' || k === 'stop' || k === 'immediate') continue;
-        const fn = DW_FORMATTERS.get(k);
-        if (fn) steps.push(x => fn(x, v));
+        if (consumed.includes(k)) continue;
+        const fn = DW_FORMATTERS.get(k) ?? unknownParam(k, attr);
+        steps.push(x => fn(x, v));
     }
     return (value: unknown) => steps.reduce((v, step) => step(v), value);
 };
 
+const EVENT_MODIFIERS = ['prevent', 'stop', 'immediate'] as const;
+
 // `./key` on a row reads `row.item[key]` and subscribes to `row.subs[key]`.
-// `./key` on a row reads `row.item[key]` and subscribes to `row.subs[key]`.
-const rowSource = (row: Row, path: string): Source => ({
+const rowSource = (row: RowState, path: string): Source => ({
     read:      ()   => readPath(row.item, path),
     ref:       ()   => readPath(row.item, path),
     subscribe: (cb) => subscribe(row.subs, path, cb, readPath(row.item, path)),
@@ -387,10 +415,27 @@ export const firstPathSegment = (path: string): string =>
 export const hasOwn = (obj: object, key: PropertyKey) =>
     Object.prototype.hasOwnProperty.call(obj, key);
 
-const rowScope = (row: Row): SourceScope => ({
+const rowScope = (row: RowState): SourceScope => ({
     source: path => hasOwn(row.item, firstPathSegment(path)) ? rowSource(row, path) : null,
     item:   () => row.item,
 });
+
+const ownerOf = (parent: BindingContext, scope: SourceScope | null): Owner => {
+    const [ctx, dispose] = ownedContext(parent, scope);
+    return { ctx, cleanup: off => own(ctx, off), dispose };
+};
+
+// The public scope helper: a child owner whose bindings see `item` first.
+const rowOwnerOf = (parent: BindingContext, item: Item): RowOwner => {
+    const row: RowState = { item, subs: {} };
+    return {
+        ...ownerOf(parent, rowScope(row)),
+        update: next => {
+            row.item = next;
+            for (const ch in row.subs) publish(row.subs, ch, readPath(next, ch));
+        },
+    };
+};
 
 // The one resolver. Every consumer — `$`, `*`, `@`, child-wrapper props —
 // turns a parsed address into a Source here; each owns its own miss policy.
@@ -438,9 +483,13 @@ const resolveValue = (ctx: BindingContext, address: pURL, raw: string): Source |
 // `@` is the platform's default-action model: dispatch a bubbling, cancelable
 // CustomEvent named after the action, then run the action unless a listener
 // cancelled it. With no action the event still goes out — a signal outward.
-const wireEvent = (el: Element, type: string, address: pURL, raw: string, ctx: BindingContext) => {
+const wireEvent = (el: Element, attr: Attr, address: pURL, ctx: BindingContext) => {
     const { path, params } = address;
+    const type = attr.name.slice(1);
+    const raw  = attr.value;
     if (!path) return;
+    for (const k of params.keys())
+        if (!(EVENT_MODIFIERS as readonly string[]).includes(k)) unknownParam(k, attr);
     const source = resolve(ctx, address);
     const handler = () => { const fn = source?.ref(); return typeof fn === 'function' ? fn : null; };
     if (!handler()) {
@@ -479,31 +528,33 @@ export const wire = (
     const dwrl  = p(value);
 
     if (dwrl.scope === 'reserved') return;
-    if (token === '@') return wireEvent(el, prop, dwrl, value, ctx);
-
-    const source = resolveValue(ctx, dwrl, value);
-    if (!source) return;
-    const format = formatter(dwrl.params);
+    if (token === '@') return wireEvent(el, attr, dwrl, ctx);
 
     if (token === '$') {
-        const set    = bind(el, prop);
-        const off    = source.subscribe(v => set(format(v)));
-        own(ctx, off);
+        const format = formatter(dwrl.params, [], attr);
+        const source = resolveValue(ctx, dwrl, value);
+        if (!source) return;
+        const set = bind(el, prop);
+        own(ctx, source.subscribe(v => set(format(v))));
         return;
     }
 
     if (token === '*') {
-        const factory = DW_DIRECTIVES.get(prop);
-        if (!factory) throw new Error(`Unknown directive *${prop}`);
-        const updater = factory({
+        const handler = DW_DIRECTIVES.get(prop);
+        if (!handler) throw new Error(`Unknown directive *${prop}`);
+        const format = formatter(dwrl.params, handler.params ?? [], attr);
+        const source = resolveValue(ctx, dwrl, value);
+        if (!source) return;
+        const updater = handler({
             ...dwrl,
             ctx,
             el,
             wake:    (node, nextCtx) => wake(node, nextCtx, load),
             cleanup: off => own(ctx, off),
+            block:   () => ownerOf(ctx, null),
+            row:     item => rowOwnerOf(ctx, item),
         });
-        const off     = source.subscribe(v => updater(format(v)));
-        own(ctx, off);
+        own(ctx, source.subscribe(v => updater(format(v))));
         return;
     }
 };
@@ -556,152 +607,6 @@ export const wake = (
         }
         if (isChildWrapper) loadChildWrapper(el, ctx, load);
     }
-};
-
-// --- *list + *if (directives on <template>) ----------------------------------
-
-// A row is a child owner of the list's context; it owns its node, so
-// disposing the row detaches it.
-const createRow = (ctx: BindingContext, node: Element, item: Item): Row => {
-    const row = { node, item, subs: {} } as Row;
-    [row.ctx, row.dispose] = ownedContext(ctx, rowScope(row));
-    own(row.ctx, () => node.remove());
-    return row;
-};
-
-// reconcile diffs `data` against `cache` by identity (default key: `id`).
-// Existing rows update in place via row.subs publish; new rows clone the
-// template body and wake; missing rows are disposed.
-const reconcile = (
-    container: Element,
-    data:      Item[],
-    cache:     Map<unknown, Row>,
-    tpl:       HTMLTemplateElement,
-    keyProp:   string,
-    ctx:       BindingContext,
-    wakeNode:  DirectiveContext['wake'],
-) => {
-    const active = new Set<unknown>();
-    const fresh: Row[] = [];
-    let cursor: ChildNode | null = tpl.nextSibling;
-
-    for (const item of data) {
-        const id = item[keyProp] ?? JSON.stringify(item);
-        active.add(id);
-
-        let row = cache.get(id);
-        if (!row) {
-            const node = cloneTemplate(tpl)!;
-            node.setAttribute('_key', String(id));
-            row = createRow(ctx, node, item);
-            cache.set(id, row);
-            fresh.push(row);
-        } else {
-            row.item = item;
-            for (const ch in row.subs) publish(row.subs, ch, readPath(item, ch));
-        }
-        if (row.node.parentNode !== container || (row.node !== cursor && row.node.nextSibling !== cursor))
-            container.insertBefore(row.node, cursor);
-        cursor = row.node.nextSibling;
-    }
-
-    for (const [id, row] of cache) {
-        if (active.has(id)) continue;
-        row.dispose();
-        cache.delete(id);
-    }
-
-    for (const row of fresh) wakeNode(row.node, row.ctx);
-};
-
-// `*list` lives on the <template>. The template's body is the row; the
-// template's parent is the container. The template itself never renders.
-// Each list keeps its own rows; they are owned by the list's context, so the
-// surrounding teardown disposes them.
-const listDirective: DirectiveHandler = ({ ctx, el, params, wake }) => {
-    const tpl       = el as HTMLTemplateElement;
-    const container = tpl.parentElement;
-    if (!container) return () => {};
-
-    const rows    = new Map<unknown, Row>();
-    const keyProp = params.get('key') || 'id';
-
-    return value => {
-        const items = Array.isArray(value) ? value : [];
-        reconcile(container, items, rows, tpl, keyProp, ctx, wake);
-    };
-};
-
-// Inserts nodes before `anchor` as one child owner of `ctx`: the block owns
-// the nodes, and its elements are woken under it.
-const mountBlock = (
-    anchor: ChildNode,
-    nodes:  ChildNode[],
-    ctx:    BindingContext,
-    wake:   DirectiveContext['wake'],
-): Off => {
-    const [block, dispose] = ownedContext(ctx, null);
-    for (const node of nodes) anchor.parentNode?.insertBefore(node, anchor);
-    own(block, () => { for (const node of nodes) node.remove(); });
-    for (const node of nodes) if (node instanceof Element) wake(node, block);
-    return dispose;
-};
-
-// `*if` also lives on the <template>. Truthy → clone the body in place; falsy →
-// remove it. An anchor comment marks the slot so re-show appends at the same point.
-const ifDirective: DirectiveHandler = ({ ctx, el, wake }) => {
-    const tpl    = el as HTMLTemplateElement;
-    const anchor = document.createComment('dw-if');
-    tpl.replaceWith(anchor);
-
-    let dispose: Off | null = null;
-
-    return value => {
-        if (value && !dispose) {
-            const live = cloneTemplate(tpl);
-            if (live) dispose = mountBlock(anchor, [live], ctx, wake);
-        } else if (!value && dispose) {
-            dispose();
-            dispose = null;
-        }
-    };
-};
-
-const isChildNode = (value: unknown): value is ChildNode =>
-    value instanceof Node && 'remove' in value;
-
-const isNodeList = (value: unknown): value is readonly ChildNode[] =>
-    Array.isArray(value) && value.every(isChildNode);
-
-// What a `*src` value projects: a non-empty string loads a child wrapper;
-// captured nodes project by value; anything else falls back to the template.
-const outletNodes = (value: unknown, tpl: HTMLTemplateElement): ChildNode[] => {
-    const src = typeof value === 'string' ? value.trim() : '';
-    if (src) {
-        const child = document.createElement('data-wrapper');
-        child.setAttribute('src', src);
-        return [child];
-    }
-    const projected = isChildNode(value) ? [value]
-        : isNodeList(value) && value.length ? [...value]
-        : null;
-    if (!projected) return [...(tpl.content.cloneNode(true) as DocumentFragment).childNodes];
-    for (const node of projected) if (node instanceof Element) node.removeAttribute('slot');
-    return projected;
-};
-
-// `*src` is a composition outlet: each new value replaces the outlet's block.
-const srcDirective: DirectiveHandler = ({ ctx, el, wake }) => {
-    const tpl    = el as HTMLTemplateElement;
-    const anchor = document.createComment('dw-src');
-    tpl.replaceWith(anchor);
-
-    let dispose: Off | null = null;
-
-    return value => {
-        dispose?.();
-        dispose = mountBlock(anchor, outletNodes(value, tpl), ctx, wake);
-    };
 };
 
 DW_DIRECTIVES.set('list', listDirective);

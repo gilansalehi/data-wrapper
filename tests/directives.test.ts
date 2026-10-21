@@ -65,6 +65,83 @@ test('a custom directive can wake nested DOM under the handed context', () => {
     }
 });
 
+// --- ticket 033: block(), row(), and owned params ----------------------------
+
+test('block() lets a re-rendering directive dispose what the last render woke', () => {
+    let live = 0;
+    DW_DIRECTIVES.set('probe-033', ({ cleanup }) => { live += 1; cleanup(() => { live -= 1; }); return () => {}; });
+    DW_DIRECTIVES.set('rerender-033', ({ el, block, wake }) => {
+        let current: ReturnType<typeof block> | null = null;
+        return () => {
+            current?.dispose();
+            current = block();
+            const span = document.createElement('span');
+            span.setAttribute('*probe-033', 'n');
+            el.replaceChildren(span);
+            current.cleanup(() => span.remove());
+            wake(span, current.ctx);
+        };
+    });
+    try {
+        let n = 0;
+        mount(el('div', { '*rerender-033': 'n' }), { get n() { return n; } });
+        n = 1; flush();
+        n = 2; flush();
+        expect(live).toBe(1);
+    } finally {
+        DW_DIRECTIVES.delete('probe-033');
+        DW_DIRECTIVES.delete('rerender-033');
+    }
+});
+
+test('row() gives a custom directive a row scope that ./ bindings read and update() refreshes', () => {
+    DW_DIRECTIVES.set('one-033', ({ el, row, wake }) => {
+        let owner: ReturnType<typeof row> | null = null;
+        return value => {
+            if (!owner) {
+                owner = row(value as Record<string, unknown>);
+                const span = document.createElement('span');
+                span.setAttribute('$text', './label');
+                el.append(span);
+                wake(span, owner.ctx);
+            } else {
+                owner.update(value as Record<string, unknown>);
+            }
+        };
+    });
+    try {
+        let pick = { id: 1, label: 'first' };
+        const wrapper = mount(el('div', { '*one-033': 'pick' }), { get pick() { return pick; } });
+        expect(wrapper.querySelector('span')?.textContent).toBe('first');
+        pick = { id: 1, label: 'second' };
+        flush();
+        expect(wrapper.querySelector('span')?.textContent).toBe('second');
+    } finally {
+        DW_DIRECTIVES.delete('one-033');
+    }
+});
+
+test('an unknown query param throws instead of being ignored', () => {
+    expect(() => mount(el('span', { '$text': 'name?trimm' }), { name: 'x' })).toThrow(/trimm/);
+    expect(() => mount(el('button', { '@click': 'save?prevnt' }), { save() {} })).toThrow(/prevnt/);
+    expect(() => mount(el('span', { '$text': 'name?key=id' }), { name: 'x' })).toThrow(/key/);
+});
+
+test('a directive owns the params it declares', () => {
+    let tone: string | null = null;
+    const badge = Object.assign(
+        ({ params }: DirectiveContext) => { tone = params.get('tone'); return () => {}; },
+        { params: ['tone'] },
+    );
+    DW_DIRECTIVES.set('badge-033', badge);
+    try {
+        mount(el('span', { '*badge-033': 'n?tone=warn&fixed=1' }), { n: 1 });
+        expect(tone).toBe('warn');
+    } finally {
+        DW_DIRECTIVES.delete('badge-033');
+    }
+});
+
 test('a custom directive registers teardown through cleanup()', () => {
     let cleaned = 0;
     DW_DIRECTIVES.set('track', ({ cleanup }) => { cleanup(() => { cleaned += 1; }); return () => {}; });

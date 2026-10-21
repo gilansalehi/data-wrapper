@@ -304,7 +304,9 @@ bindings preserve the connection between producer and consumer, and
 ## Formatters
 
 Formatter params run left-to-right on `$` bindings and `*` directive sources.
-Formatter arguments are static strings.
+Formatter arguments are static strings. A param that is neither a registered
+formatter nor owned by the binding (`key` on `*list`, a directive's declared
+`params`, `?prevent`/`?stop`/`?immediate` on `@`) throws.
 
 ```html
 <span $text="name?trim&case=title"></span>
@@ -385,10 +387,6 @@ available during first import.
 
 Protocol-prefixed binding values such as `localStorage://key` are reserved for
 future source resolvers. They are inert today.
-
-Custom directives cannot create new row scopes yet. They can decorate DOM, wake
-DOM under the context they receive, and register cleanup. Scope-introducing
-behavior remains built into `*list`.
 
 There is no lifecycle hook matrix beyond the default factory and
 `context.cleanup()`.

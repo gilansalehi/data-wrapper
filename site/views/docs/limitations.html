@@ -33,14 +33,6 @@
         create child input values.
     </p>
 
-    <h3>Custom directives cannot create row scopes</h3>
-    <p>
-        Custom directives can decorate DOM, respond to a bound value, create DOM
-        under the context they receive, and register cleanup. They do not
-        currently get a public helper for creating new row contexts. Scope-
-        introducing behavior remains built into <code>*list</code>.
-    </p>
-
     <h3>There is no lifecycle hook matrix</h3>
     <p>
         The default factory <em>is</em> the mount hook — it runs once per
