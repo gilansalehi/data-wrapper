@@ -75,7 +75,7 @@ node/npm/npx.
 - **Contract tests, not unit tests** (see `testing.md`). Drive the public surface
   — `new ComponentRuntime(...)` + `wake(wrapper, rootContext(wrapper))` + the real
   DOM, or `action`/`flush`. Assert observable behavior; don't call internal
-  helpers (`resolveSource`, `formatter`) or assert private fields. One test per
+  helpers (`resolve`, `formatter`) or assert private fields. One test per
   distinct behavior; less is more.
 - **Build test DOM with `createElement`/`setAttribute` and
   `template.content.append`, not `innerHTML`.** happy-dom handles `innerHTML` +
@@ -135,12 +135,11 @@ teardown waits a microtask so DOM moves don't destroy the component.
   attribute.
 - `BindingContext` = `{wrapper, scope, parent, unsubs}`. It forms a chain:
   root (component scope) → `*list` rows (row scope) → `*if`/`*src` blocks (no
-  scope, own cleanup list). `resolveSource` walks this chain; bare names
+  scope, own cleanup list). `resolve` walks this chain; bare names
   resolve nearest row → outer rows → instance → module.
-- A `Source` is `{read, ref, subscribe}` (`ref` = the binding uncalled, for `@`). A `Station` is a plain
-  `channel → subscribers[]` map; `subscribe` calls the subscriber immediately
-  with the current value. All cleanup is `Off` functions pushed onto the owning
-  context's `unsubs`.
+- A `Source` is `{read, ref, subscribe}` (`ref` = the binding uncalled, for
+  `@`). `subscribe` calls the subscriber immediately with the current value.
+  All cleanup is `Off` functions pushed onto the owning context's `unsubs`.
 - Unresolved bare names fall back to a static literal with a console warning.
 - `bind()` enforces the security sinks: `$innerHTML`/`$outerHTML`/`$on*` throw;
   `$unsafeHTML` is the raw-HTML opt-in; bound URL attributes go through a scheme
@@ -176,7 +175,8 @@ wrapper.
 3. ~~Misspelled formatters are silently ignored.~~ Fixed in ticket 033: an
    unknown param throws.
 4. **`*list`/`*if` clone only the template's first element; `*src` inserts the
-   whole body.** Extra root elements in a list row are silently dropped.
+   whole body.** Kept on purpose (user, 2026-10-21): one root per row/block
+   keeps cleanup simple. Extra root elements are still dropped silently.
 5. **No bindings inside SVG** (documented in `limitations.html`). The
    `feat/timer-widget` branch is the SVG-support effort.
 6. Flush cost is O(active bindings) across all runtimes per action. Fine at

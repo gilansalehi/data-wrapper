@@ -249,6 +249,23 @@ test('a row field changed in place updates on the next flush', () => {
     expect(rowText(el)).toEqual(['b']);
 });
 
+test('a filtered computed list drops an item when its flag flips', () => {
+    const todos = [{ id: 1, label: 'a', done: false }, { id: 2, label: 'b', done: false }];
+    const toggle = action(() => { todos[0].done = true; });
+    const el = wrapperWithRuntime({ visible: () => todos.filter(t => !t.done), toggle });
+    const li = document.createElement('li');
+    li.setAttribute('$text', './label');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'visible', li));
+    el.append(ul);
+    wake(el, rootContext(el));
+
+    toggle();
+    flush();
+
+    expect(rowText(el)).toEqual(['b']);
+});
+
 test('a row update leaves unchanged fields alone', () => {
     let items = [{ id: 1, name: 'a', n: 1 }];
     const setItems = action((next: typeof items) => { items = next; });

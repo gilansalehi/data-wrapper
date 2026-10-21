@@ -5,8 +5,6 @@ import { ifDirective, listDirective, srcDirective } from './directives.ts';
 // --- types -------------------------------------------------------------------
 
 export type Sub      = (value: unknown) => void;
-export type Subs     = Sub[];
-export type Station  = Record<string, Subs>;
 export type Item     = Record<string, unknown>;
 export type CapturedSlots = Readonly<Record<string, readonly ChildNode[]>>;
 
@@ -118,21 +116,9 @@ const own = (ctx: BindingContext, off: Off) => {
     ctx.unsubs.push(off);
 };
 
-// --- station primitives ------------------------------------------------------
-export const subscribe = (st: Station, ch: string, sub: Sub, value: unknown): Off => {
-    const subs = (st[ch] ??= []);
-    subs.push(sub);
-    sub(value);
-    return () => { const i = subs.indexOf(sub); if (i !== -1) subs.splice(i, 1); };
-};
-
-export const publish = (st: Station, ch: string, value: unknown) => {
-    for (const sub of [...(st[ch] ?? [])]) sub(value);
-};
-
 // --- cells -------------------------------------------------------------------
 
-type Cell = { read: () => unknown; value: unknown };
+type Cell = { read: () => unknown; value: unknown; subs: Sub[] };
 
 // The one observable structure. A cell is a named value with subscribers: it is
 // re-read on every flush and published only when it changed by `Object.is`.
@@ -142,8 +128,7 @@ type Cell = { read: () => unknown; value: unknown };
 export class Cells {
     static readonly live = new Set<Cells>();
 
-    private readonly cells   = new Map<string, Cell>();
-    private readonly station: Station = {};
+    private readonly cells = new Map<string, Cell>();
     private readonly reader: (name: string) => () => unknown;
     private flushing = false;
     private pending  = false;
@@ -152,20 +137,23 @@ export class Cells {
         this.reader = reader;
     }
 
+    // A new subscriber is called at once with the current value.
     subscribe(name: string, sub: Sub): Off {
         let cell = this.cells.get(name);
         if (!cell) {
             const read = this.reader(name);
-            cell = { read, value: read() };
+            cell = { read, value: read(), subs: [] };
             this.cells.set(name, cell);
             Cells.live.add(this);
             if (this.flushing) this.pending = true;
         }
-        const off = subscribe(this.station, name, sub, cell.value);
+        const c = cell;
+        c.subs.push(sub);
+        sub(c.value);
         return () => {
-            off();
-            if (this.station[name]?.length !== 0) return;
-            delete this.station[name];
+            const i = c.subs.indexOf(sub);
+            if (i !== -1) c.subs.splice(i, 1);
+            if (c.subs.length || this.cells.get(name) !== c) return;
             this.cells.delete(name);
             if (!this.cells.size) Cells.live.delete(this);
         };
@@ -182,7 +170,7 @@ export class Cells {
                     const value = cell.read();
                     if (Object.is(value, cell.value)) continue;
                     cell.value = value;
-                    publish(this.station, name, value);
+                    for (const sub of [...cell.subs]) sub(value);
                 }
             } while (this.pending);
         } finally {
@@ -193,7 +181,6 @@ export class Cells {
     clear(): void {
         Cells.live.delete(this);
         this.cells.clear();
-        for (const k in this.station) delete this.station[k];
     }
 }
 

@@ -46,3 +46,12 @@ Observable consequences:
 bun run review
 bun run build && bun run site:sync
 ```
+
+## Follow-up (2026-10-21)
+
+- `Station`, `Subs`, `subscribe`, `publish` folded into `Cells`: a cell is
+  now `{ read, value, subs }`, exactly as I3 states it.
+- Decided (user): no shallow compare in `*list`. A computed list returns a new
+  array each flush and reconciles, but an unchanged reconcile touches no DOM;
+  React's rule (`Object.is`, reassign don't mutate) stands unmodified.
+- New test: "a filtered computed list drops an item when its flag flips".
