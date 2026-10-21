@@ -459,12 +459,12 @@ site/
 
 src/lib/
     utils.ts       binding parser (pURL), path helpers, Registry, DOM helpers
-    reactivity.ts  Cells, flush(), action()
+    reactivity.ts  Cells, Scope, flush(), action()
     formatters.ts  ?param pipeline + built-in formatters
     bind.ts        $ writes: property/attribute, security sinks
     engine.ts      owner tree, resolve, wire, wake, DW_DIRECTIVES
     directives.ts  *list, *if, *src on the public directive API
-    component.ts   ComponentRuntime (module + instance scope)
+    component.ts   ComponentRuntime (the module + instance Scope)
     element.ts     <data-wrapper> custom element + load()
     index.ts       public package entry + custom element registration
 ```

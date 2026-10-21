@@ -97,12 +97,12 @@ the built-ins from `directives.ts`, which imports only engine types):
 | File | What it is |
 | --- | --- |
 | `utils.ts` | `pURL` (the binding grammar), path helpers, `Registry`, DOM one-liners |
-| `reactivity.ts` | `Cells` (the one observable), `flush`, `action` |
+| `reactivity.ts` | `Cells` (the one observable), `Scope` (the one name scope), `flush`, `action` |
 | `formatters.ts` | `?param` pipeline + built-in formatters (`DW_FORMATTERS`) |
 | `bind.ts` | `$` writes: property match, attribute fallback, security sinks |
 | `engine.ts` | types, owner tree, rows, `resolve`, `wire`, `wake`, `DW_DIRECTIVES` |
 | `directives.ts` | `*list`, `*if`, `*src` on the public API only |
-| `component.ts` | `ComponentRuntime`: module + instance as a cell set |
+| `component.ts` | component types; `ComponentRuntime`, the module + instance `Scope` |
 | `element.ts` | `<data-wrapper>`, the loader, props, slots |
 
 ### Known sharp edges

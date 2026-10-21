@@ -5,20 +5,12 @@
 import { bind } from './bind.ts';
 import { ifDirective, listDirective, srcDirective } from './directives.ts';
 import { formatter, unknownParam } from './formatters.ts';
-import { action, Cells, isAction, type Sub } from './reactivity.ts';
-import {
-    firstPathSegment,
-    hasOwn,
-    on,
-    pURL,
-    readPath,
-    Registry,
-    type Off,
-} from './utils.ts';
+import { action, isAction, Scope, type Item, type Source, type Sub } from './reactivity.ts';
+import { hasOwn, on, pURL, Registry, type Off } from './utils.ts';
+
+export type { Item, Source };
 
 // --- types -------------------------------------------------------------------
-
-export type Item = Record<string, unknown>;
 
 // A binding context is both a name scope and a lifetime owner. `unsubs` holds
 // everything this context owns — subscriptions, listeners, DOM it inserted,
@@ -26,28 +18,14 @@ export type Item = Record<string, unknown>;
 // its whole subtree. The root context's list is `wrapper._unsubs`.
 export type BindingContext = {
     wrapper: Wrapper;
-    scope:   SourceScope | null;
+    scope:   Scope | null;
     parent:  BindingContext | null;
     unsubs:  Off[];
 };
 
-// `read` is the bound value: a function export is called to compute it. `ref`
-// is the binding itself, uncalled — what `@` needs to find an action.
-export type Source = {
-    read:      ()        => unknown;
-    ref:       ()        => unknown;
-    subscribe: (cb: Sub) => Off;
-};
-
-// A name scope: the component runtime (module + instance) or a row (its item).
-export type SourceScope = {
-    source: (path: string) => Source | null;
-    item?:  () => Item | undefined;
-};
-
 export type Wrapper = HTMLElement & {
     _unsubs:     Off[];
-    _component?: SourceScope & { destroy: () => void };
+    _component?: Scope;
     _loadedSrc?: string;
 };
 
@@ -100,7 +78,7 @@ const unwire = (offs: Off[]) => { for (const off of offs.splice(0)) off(); };
 
 // A child owner. Its disposer is registered with the parent, so the parent's
 // teardown runs it; disposing it first unregisters it.
-const ownerOf = (parent: BindingContext, scope: SourceScope | null): Owner => {
+const ownerOf = (parent: BindingContext, scope: Scope | null): Owner => {
     const ctx: BindingContext = { wrapper: parent.wrapper, scope, parent, unsubs: [] };
     const dispose = () => {
         const i = parent.unsubs.indexOf(dispose);
@@ -112,7 +90,7 @@ const ownerOf = (parent: BindingContext, scope: SourceScope | null): Owner => {
 };
 
 // The row scope `depth` rows up: 0 is the nearest row (`./`), 1 its parent (`../`).
-const rowScopeAt = (ctx: BindingContext, depth: number): SourceScope | null => {
+const rowScopeAt = (ctx: BindingContext, depth: number): Scope | null => {
     for (let c: BindingContext | null = ctx; c; c = c.parent) {
         if (!c.scope?.item) continue;
         if (depth === 0) return c.scope;
@@ -121,7 +99,7 @@ const rowScopeAt = (ctx: BindingContext, depth: number): SourceScope | null => {
     return null;
 };
 
-const rootScope = (ctx: BindingContext): SourceScope | null => {
+const rootScope = (ctx: BindingContext): Scope | null => {
     let root = ctx;
     while (root.parent) root = root.parent;
     return root.scope;
@@ -132,28 +110,20 @@ export const nearestItem = (ctx: BindingContext): Item | undefined =>
 
 // --- rows --------------------------------------------------------------------
 
-// A row is a cell set whose reader is `readPath(row.item, path)`: `./key`
-// reads the current item, so a reassigned or mutated field shows up on the
-// next flush like any runtime binding.
-type Row = { item: Item; cells: Cells };
-
-const rowSource = (row: Row, path: string): Source => ({
-    read:      ()   => readPath(row.item, path),
-    ref:       ()   => readPath(row.item, path),
-    subscribe: (cb) => row.cells.subscribe(path, cb),
-});
-
-const rowScope = (row: Row): SourceScope => ({
-    source: path => hasOwn(row.item, firstPathSegment(path)) ? rowSource(row, path) : null,
-    item:   () => row.item,
-});
-
 // `DirectiveContext.row(item)`: a child owner whose bindings see `item` first.
+// A row is a Scope over its current item, so a reassigned or mutated field
+// shows up on the next flush like any component binding; `update` swaps the
+// item and refreshes at once.
 const rowOwnerOf = (parent: BindingContext, item: Item): RowOwner => {
-    const row: Row = { item, cells: new Cells(path => () => readPath(row.item, path)) };
+    let current = item;
+    const scope = new Scope({
+        has:  key => hasOwn(current, key),
+        get:  key => current[key],
+        item: () => current,
+    });
     return {
-        ...ownerOf(parent, rowScope(row)),
-        update: next => { row.item = next; row.cells.flush(); },
+        ...ownerOf(parent, scope),
+        update: next => { current = next; scope.flush(); },
     };
 };
 
@@ -188,18 +158,14 @@ const staticSource = (value: unknown): Source => ({
     subscribe: cb => { cb(value); return () => {}; },
 });
 
-// `$`/`*` miss policy: an unresolved name or row path renders as a static
-// literal, with a warning; a missing `//id/…` warns and stays inert.
+// `$`/`*` miss policy: every miss warns. A bare name or row path also renders
+// as a static literal (`$text="Hello"`); anything else stays inert.
 const resolveValue = (ctx: BindingContext, address: pURL, raw: string): Source | null => {
     const source = resolve(ctx, address);
     if (source) return source;
-    if (address.scope === 'wrapper') {
-        console.warn(`data-wrapper: unresolved cross-wrapper binding "${raw}"`);
-        return null;
-    }
-    if (!address.bare || (address.scope !== 'lexical' && address.scope !== 'row')) return null;
-    console.warn(`data-wrapper: unresolved binding "${raw}" rendered as a static literal`);
-    return staticSource(address.path);
+    console.warn(`data-wrapper: unresolved binding "${raw}"`);
+    const { scope, bare, path } = address;
+    return bare && (scope === 'lexical' || scope === 'row') ? staticSource(path) : null;
 };
 
 // --- wire --------------------------------------------------------------------

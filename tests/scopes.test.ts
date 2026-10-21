@@ -40,6 +40,27 @@ test('a bare name inside a row falls through to the component runtime', () => {
     expect([...el.querySelectorAll('li')].map(li => li.textContent)).toEqual(['shared', 'shared']);
 });
 
+// Rows follow the same rule as exports: a function is a computed value, called
+// on read, while `@` still gets the function itself.
+test('a function on a row item is a computed value', () => {
+    let clicked = 0;
+    const el = wrapperWithRuntime({
+        items: [{ id: 1, label: () => 'computed', press: () => { clicked += 1; } }],
+    });
+    const button = document.createElement('button');
+    button.setAttribute('$text', './label');
+    button.setAttribute('@click', './press');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'items', button));
+    el.append(ul);
+    wake(el, rootContext(el));
+
+    const rendered = el.querySelector('button') as HTMLButtonElement;
+    expect(rendered.textContent).toBe('computed');
+    rendered.click();
+    expect(clicked).toBe(1);
+});
+
 // A *if block introduces no scope of its own: bindings inside it resolve against
 // the surrounding row, so `./` still reaches the enclosing item.
 test('bindings inside *if resolve against the surrounding row', () => {
@@ -71,6 +92,29 @@ test('an unresolved $ binding renders the literal name, warns, and spares its si
     expect(el.querySelector('#b')?.textContent).toBe('ok');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+});
+
+// Only a bare name renders as a literal, but every miss warns: a value that
+// can't be a name (`Hello world`) or a missing root path stays inert, never silent.
+test('every unresolved $ binding warns, even when it renders nothing', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const el = wrapperWithRuntime({});
+    const phrase = document.createElement('output');
+    phrase.setAttribute('$text', 'Hello world');
+    phrase.textContent = 'kept';
+    const root = document.createElement('output');
+    root.setAttribute('$text', '/typo');
+    root.textContent = 'kept';
+    el.append(phrase, root);
+    try {
+        wake(el, rootContext(el));
+        expect(phrase.textContent).toBe('kept');
+        expect(root.textContent).toBe('kept');
+        expect(warn).toHaveBeenCalledWith('data-wrapper: unresolved binding "Hello world"');
+        expect(warn).toHaveBeenCalledWith('data-wrapper: unresolved binding "/typo"');
+    } finally {
+        warn.mockRestore();
+    }
 });
 
 // --- cross-wrapper reads `//id/path` (ticket 009) -----------------------------
@@ -112,7 +156,7 @@ test('missing cross-wrapper binding stays inert and warns', () => {
     try {
         wake(el, rootContext(el));
         expect(el.querySelector('output')?.textContent).toBe('kept');
-        expect(warn).toHaveBeenCalledWith('data-wrapper: unresolved cross-wrapper binding "//missing/up"');
+        expect(warn).toHaveBeenCalledWith('data-wrapper: unresolved binding "//missing/up"');
     } finally {
         warn.mockRestore();
         el._component?.destroy();

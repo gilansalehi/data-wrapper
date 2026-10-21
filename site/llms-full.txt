@@ -374,6 +374,9 @@ Then:
 <output $text="doubled"></output>
 ```
 
+The same rule applies to a function on a `*list` row item: `$text="./label"`
+calls `item.label()`. `@` bindings get the function itself, uncalled.
+
 
 10. Formatters
 --------------
@@ -503,8 +506,8 @@ The runtime throws for:
 
 The runtime warns for:
 
-- unresolved bindings that render as static literals;
-- unresolved cross-wrapper bindings;
+- every unresolved `$`/`*` binding (bare names also render as static
+  literals; anything else, cross-wrapper included, stays inert);
 - `@` bindings whose name is not a function (the event is still dispatched);
 - blocked URL schemes.
 

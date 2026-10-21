@@ -1,10 +1,11 @@
-// Reactivity: the one observable structure (`Cells`) and the two ways to
-// trigger an update (`flush`, `action`). There is no dependency tracking: a
-// flush re-reads every live cell and publishes the ones whose value changed
-// by `Object.is`.
-import type { Off } from './utils.ts';
+// Reactivity: the one observable structure (`Cells`), the one name scope built
+// on it (`Scope`), and the two ways to trigger an update (`flush`, `action`).
+// There is no dependency tracking: a flush re-reads every live cell and
+// publishes the ones whose value changed by `Object.is`.
+import { firstPathSegment, readPath, restPath, type Off } from './utils.ts';
 
 export type Sub = (value: unknown) => void;
+export type Item = Record<string, unknown>;
 
 type Cell = { read: () => unknown; value: unknown; subs: Sub[] };
 
@@ -69,6 +70,68 @@ export class Cells {
     clear(): void {
         Cells.live.delete(this);
         this.cells.clear();
+    }
+}
+
+// What a binding resolves to. `read` is the bound value; `ref` is the binding
+// itself, uncalled — what `@` needs to find an action.
+export type Source = {
+    read:      ()        => unknown;
+    ref:       ()        => unknown;
+    subscribe: (cb: Sub) => Off;
+};
+
+// How a scope finds a top-level name. `item` marks a row scope (`./`, `../`).
+export type Lookup = {
+    has:   (key: string) => boolean;
+    get:   (key: string) => unknown;
+    item?: () => Item;
+};
+
+// A name scope: a lookup plus the cells bound to it. A component runtime looks
+// names up on its instance, then its module; a `*list` row looks them up on its
+// item. Either way a function is a computed value, called with no args on read,
+// and the rest of the path is read from its result.
+export class Scope {
+    readonly item?: () => Item;
+    private readonly lookup: Lookup;
+    private readonly cells = new Cells(name => () => this.value(name));
+
+    constructor(lookup: Lookup) {
+        this.lookup = lookup;
+        this.item   = lookup.item;
+    }
+
+    source(name: string): Source | null {
+        if (!this.lookup.has(firstPathSegment(name))) return null;
+        return {
+            read:      ()   => this.value(name),
+            ref:       ()   => this.ref(name),
+            subscribe: (cb) => this.cells.subscribe(name, cb),
+        };
+    }
+
+    flush(): void {
+        this.cells.flush();
+    }
+
+    destroy(): void {
+        this.cells.clear();
+    }
+
+    private value(name: string): unknown {
+        const v    = this.lookup.get(firstPathSegment(name));
+        const base = typeof v === 'function' ? (v as () => unknown)() : v;
+        return readPath(base, restPath(name));
+    }
+
+    // The binding uncalled: a function comes back as the function. Intermediate
+    // segments still compute (`cart/add` calls a computed `cart`, then reads `add`).
+    private ref(name: string): unknown {
+        const rest = restPath(name);
+        return rest
+            ? readPath(this.value(firstPathSegment(name)), rest)
+            : this.lookup.get(name);
     }
 }
 

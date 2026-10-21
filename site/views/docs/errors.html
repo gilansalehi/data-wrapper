@@ -61,10 +61,12 @@ window.addEventListener('error', event =&gt; {
     <h3>Lookup misses</h3>
     <p>
         A missing binding is handled differently from a broken load. If a normal
-        <code>$</code> or <code>*</code> binding cannot resolve its name,
-        data-wrapper renders the literal binding text and writes a
-        <code>console.warn</code>. That is usually a typo, but it is not fatal
-        and it does not stop neighboring bindings from working.
+        <code>$</code> or <code>*</code> binding cannot resolve, data-wrapper
+        always writes a <code>console.warn</code>. If the value is a bare name,
+        it also renders that name as literal text; anything else (a phrase, a
+        <code>/root</code> path) leaves the element untouched. A miss is usually
+        a typo, but it is not fatal and it does not stop neighboring bindings
+        from working.
     </p>
 
     <pre><code data-title="non-fatal miss">&lt;output $text="customerName"&gt;&lt;/output&gt;</code></pre>

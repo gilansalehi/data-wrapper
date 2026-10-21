@@ -56,10 +56,9 @@ Each consumer owns its miss policy:
 
 | Consumer | Miss |
 | --- | --- |
-| `$` / `*` | static literal + warn (`$text="Hello"` renders `Hello`) |
+| `$` / `*` | always warns; a bare name or row path also renders as a static literal (`$text="Hello"` renders `Hello`), anything else stays inert |
 | `@` | no handler; the event still dispatches, + warn |
-| props | literal, JSON-parsed when possible, no warn (`?start=5` → `5`) |
-| `//id/…` (any) | warn; inert / omitted |
+| props | literal, JSON-parsed when possible, no warn (`?start=5` → `5`); a missing `//id/…` warns and is omitted |
 
 **R3. Three tokens, one grammar.** `$` writes to the node, `*` alters the
 DOM, `@` triggers an action. They share the address and the resolver, not a
@@ -84,13 +83,15 @@ never implied. Each binding guards its own dispatch, so any cycle
 (`@click="click"`) terminates and a same-name relay (`@save="save"` on a
 child wrapper) works.
 
-**R5. One cell.** `Cells` (`reactivity.ts`) is the only observable: a cell is
-`{ read, value, subs }`, re-read on flush, published only on `Object.is`
-change. A `ComponentRuntime` is a cell set reading the instance/module; a
-row is a cell set reading `row.item`. `flush()` visits `Cells.live` (sets
-with at least one subscriber). Consequences: a field edited in place shows
-up on the next flush; a binding that reads an array or object needs a new
-reference (`todos = [...todos, x]`).
+**R5. One cell, one scope.** `Cells` (`reactivity.ts`) is the only
+observable: a cell is `{ read, value, subs }`, re-read on flush, published
+only on `Object.is` change. `Scope` is the only name scope: a lookup plus its
+cells. A `ComponentRuntime` is a `Scope` looking names up on the instance,
+then the module; a `*list` row is a `Scope` looking them up on its item.
+Either way a function is a computed value, called with no args on read.
+`flush()` visits `Cells.live` (sets with at least one subscriber).
+Consequences: a field edited in place shows up on the next flush; a binding
+that reads an array or object needs a new reference (`todos = [...todos, x]`).
 
 **R6. One owner tree.** A `BindingContext` `{ wrapper, scope, parent,
 unsubs }` is both a name scope and a lifetime owner. `unsubs` holds
@@ -125,17 +126,16 @@ only files above it, except that `engine.ts` registers the built-ins from
 | File | Lines | What it is |
 | --- | --- | --- |
 | `utils.ts` | ~100 | `pURL` (R1), path helpers, `Registry` (R9), DOM one-liners (`q`, `on`, `emit`) |
-| `reactivity.ts` | ~125 | `Cells` (R5), `flush`, `action`, `isAction` |
+| `reactivity.ts` | ~190 | `Cells` and `Scope` (R5), `flush`, `action`, `isAction` |
 | `formatters.ts` | ~150 | the `?param` pipeline (R8) and built-in formatters; leaf code |
 | `bind.ts` | ~120 | `$` writes (R3): property match, attribute fallback, security sinks; leaf code |
-| `engine.ts` | ~370 | types; owner tree (R6); rows; `resolve` (R2); `wire` incl. events (R4); `wake`; `DW_DIRECTIVES` |
+| `engine.ts` | ~340 | types; owner tree (R6); rows; `resolve` (R2); `wire` incl. events (R4); `wake`; `DW_DIRECTIVES` |
 | `directives.ts` | ~135 | `*list`, `*if`, `*src` on the public API (R7) |
-| `component.ts` | ~75 | `ComponentRuntime`: module + instance as a cell set |
+| `component.ts` | ~35 | component types; `ComponentRuntime`, the module + instance `Scope` |
 | `element.ts` | ~335 | `<data-wrapper>`: loader, props, slots, connect/disconnect |
 | `index.ts` | ~25 | public exports |
 
-The shortest path to the whole model: `reactivity.ts`, then `engine.ts`, then
-`component.ts`. `formatters.ts` and `bind.ts` can be skimmed.
+The shortest path to the whole model: `reactivity.ts`, then `engine.ts`. `formatters.ts` and `bind.ts` can be skimmed.
 
 ### Lifecycle
 
@@ -203,6 +203,7 @@ Mapped 2026-10-19 (current → ideal → gap), closed in five steps.
 | 4 | 034 | Rows pushed every field unconditionally while runtimes pulled with `Object.is`; `Station` folded into `Cells` |
 | 5 | 035 | Registries accepted unreachable/duplicate names; `$readOnly` became `setAttribute('readonly', …)`; "reassign, don't mutate" unstated; stale literal-prop docs |
 | — | — | `action()` read by `$`/`*` now throws; lib split into one file per concern, no import cycles (2026-10-21) |
+| — | 037 | Rows and runtimes were two scope shapes (row functions rendered as source text); non-name and root misses were silent; dead `_key` row attribute |
 
 Migration: the three consumers (this site, `csbhi`, `gilansalehi.github.io`)
 upgrade in unison. The 2026-10-19 scan found no same-name relays, no

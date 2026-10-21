@@ -48,7 +48,6 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
             let r = rows.get(id);
             if (!r) {
                 const node = firstElement(tpl)!;
-                node.setAttribute('_key', String(id));
                 const owner = row(item);
                 owner.cleanup(() => node.remove());
                 r = { node, owner };

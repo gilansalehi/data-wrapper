@@ -95,6 +95,7 @@ The guarantees 1.0 commits to. Each is one test unless noted.
 - protocol-prefixed values are reserved and inert
 - a bare name that resolves nowhere up to the root renders a static literal,
   emits `console.warn`, and does not abort its sibling bindings
+- every other `$`/`*` miss (a phrase, a `/root` path) also warns and stays inert
 - a missing `//id/key` target or path warns and stays inert — it does not render
   a static literal
 
