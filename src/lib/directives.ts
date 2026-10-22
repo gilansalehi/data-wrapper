@@ -24,6 +24,8 @@ type ListRow = { node: Element; owner: RowOwner };
 
 // `*list` lives on the <template>. The template's body is the row; the
 // template's parent is the container. The template itself never renders.
+// `*for="todo of todos"` is the same directive with an alias: each row's item
+// is named `todo` (the engine builds rows with it; nothing changes here).
 // Rows are keyed (default `id`, `?key=field` to override, JSON as a last
 // resort): kept rows update in place, new rows wake last, dropped rows are
 // disposed.
@@ -71,6 +73,7 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
     };
 };
 listDirective.params = ['key'];
+listDirective.alias  = true;
 
 // --- *if ---------------------------------------------------------------------
 

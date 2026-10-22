@@ -17,7 +17,7 @@
     <p>
         A directive reads a binding and lets JavaScript decide what should
         happen to the DOM. The built-in directives are <code>*list</code>,
-        <code>*if</code>, and <code>*src</code>. They are written on
+        <code>*for</code>, <code>*if</code>, and <code>*src</code>. They are written on
         <code>&lt;template&gt;</code> elements because the template body is the
         content that data-wrapper inserts, updates, projects, or removes.
     </p>
@@ -47,6 +47,39 @@
         task. By default, list reconciliation uses each item's
         <code>id</code>; pass <code>?key=field</code> when a different field
         should identify the row.
+    </p>
+
+    <h3>Naming the item: <code>*for</code></h3>
+    <p>
+        <code>*for="task of tasks"</code> is <code>*list</code> with a name for
+        each item, like JavaScript's <code>for…of</code>. Inside the row,
+        <code>task</code> is the item, so <code>task/label</code> reads its
+        label, and a list of plain values binds the value itself:
+    </p>
+
+    <pre><code data-title="named items">&lt;ul&gt;
+    &lt;template *for="task of tasks"&gt;
+        &lt;li $class="task/done?bool=done:active" $text="task/label"&gt;&lt;/li&gt;
+    &lt;/template&gt;
+&lt;/ul&gt;
+
+&lt;template *for="group of groups"&gt;
+    &lt;section&gt;
+        &lt;h4 $text="group/name"&gt;&lt;/h4&gt;
+        &lt;ul&gt;
+            &lt;template *for="tag of group/tags"&gt;
+                &lt;li $text="tag" $title="group/name"&gt;&lt;/li&gt;
+            &lt;/template&gt;
+        &lt;/ul&gt;
+    &lt;/section&gt;
+&lt;/template&gt;</code></pre>
+
+    <p>
+        Names replace <code>../</code>: a nested row reaches an outer item by
+        its name. A bare name sees only the item's name, not its fields, so
+        <code>label</code> alone climbs to the component as usual; write
+        <code>task/label</code> or <code>./label</code>. Keys and
+        <code>?key=</code> work exactly as in <code>*list</code>.
     </p>
 
     <p>
@@ -144,6 +177,12 @@ DW_DIRECTIVES.set('badge', ({ el, cleanup }) =&gt; {
         <code>row.update(next)</code> swaps the item and refreshes them. This
         is all <code>*list</code> is: the built-ins are written against this
         public API and nothing else.
+    </p>
+    <p>
+        A handler that sets <code>alias = true</code> also accepts
+        <code>*name="item of list"</code>; every <code>row(item)</code> it
+        creates then exposes the item under that name. Any other directive
+        given that form throws.
     </p>
 
     <h3>Params</h3>

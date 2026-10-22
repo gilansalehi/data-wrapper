@@ -58,8 +58,11 @@ export interface DirectiveContext extends pURL {
 export type DirectiveUpdater = Sub;
 // `params` lists the query params the directive reads itself (like
 // `observedAttributes`); every other param on the binding must be a formatter.
+// `alias` opts the directive into `*name="item of list"`: its rows expose
+// the item under that name (see `wire`).
 export type DirectiveHandler = ((ctx: DirectiveContext) => DirectiveUpdater) & {
     params?: readonly string[];
+    alias?:  boolean;
 };
 export type WrapperLoader = (wrapper: Wrapper, src: string, ctx?: BindingContext) => void | Promise<void>;
 
@@ -113,13 +116,16 @@ export const nearestItem = (ctx: BindingContext): Item | undefined =>
 // `DirectiveContext.row(item)`: a child owner whose bindings see `item` first.
 // A row is a Scope over its current item, so a reassigned or mutated field
 // shows up on the next flush like any component binding; `update` swaps the
-// item and refreshes at once.
-const rowOwnerOf = (parent: BindingContext, item: Item): RowOwner => {
+// item and refreshes at once. With an alias (`*for="todo of todos"`), a bare
+// name sees only the alias — `todo` is the item — while `./` still reads
+// fields.
+const rowOwnerOf = (parent: BindingContext, item: Item, alias?: string): RowOwner => {
     let current = item;
     const scope = new Scope({
-        has:  key => hasOwn(current, key),
-        get:  key => current[key],
-        item: () => current,
+        has:     key => key === alias || hasOwn(current, key),
+        get:     key => key === alias ? current : current[key],
+        item:    () => current,
+        lexical: alias ? key => key === alias : undefined,
     });
     return {
         ...ownerOf(parent, scope),
@@ -145,7 +151,7 @@ export const resolve = (ctx: BindingContext, address: pURL): Source | null => {
         case 'reserved': return null;
         case 'lexical':
             for (let c: BindingContext | null = ctx; c; c = c.parent) {
-                const source = c.scope?.source(path);
+                const source = c.scope?.source(path, true);
                 if (source) return source;
             }
             return null;
@@ -219,6 +225,9 @@ const refuseAction = (source: Source, attr: Attr) => {
     );
 };
 
+// `*name="todo of todos"`: the address is `todos`; `todo` names each row's item.
+const FOR_OF = /^\s*([a-zA-Z_$][\w$]*)\s+of\s+(\S+)\s*$/;
+
 export const wire = (
     el:   Element,
     attr: Attr,
@@ -228,7 +237,9 @@ export const wire = (
     const { name, value } = attr;
     const token = name[0];
     const prop  = name.slice(1);
-    const address = pURL(value);
+    const forOf = token === '*' ? FOR_OF.exec(value) : null;
+    const alias = forOf?.[1];
+    const address = pURL(forOf ? forOf[2] : value);
 
     if (address.scope === 'reserved') return;
     if (token === '@') return wireEvent(el, attr, address, ctx);
@@ -246,6 +257,8 @@ export const wire = (
     if (token === '*') {
         const handler = DW_DIRECTIVES.get(prop);
         if (!handler) throw new Error(`Unknown directive *${prop}`);
+        if (alias && !handler.alias)
+            throw new Error(`data-wrapper: *${prop}="${value}": *${prop} does not take "item of list"`);
         const format = formatter(address.params, handler.params ?? [], attr);
         const source = resolveValue(ctx, address, value);
         if (!source) return;
@@ -257,7 +270,7 @@ export const wire = (
             wake:    (node, nextCtx) => wake(node, nextCtx, load),
             cleanup: off => own(ctx, off),
             block:   () => ownerOf(ctx, null),
-            row:     item => rowOwnerOf(ctx, item),
+            row:     item => rowOwnerOf(ctx, item, alias),
         });
         own(ctx, source.subscribe(v => updater(format(v))));
         return;
@@ -335,5 +348,6 @@ export const DW_DIRECTIVES: Map<string, DirectiveHandler> = new Registry(
 );
 
 DW_DIRECTIVES.set('list', listDirective);
+DW_DIRECTIVES.set('for',  listDirective);
 DW_DIRECTIVES.set('if',   ifDirective);
 DW_DIRECTIVES.set('src',  srcDirective);

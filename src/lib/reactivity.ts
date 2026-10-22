@@ -82,10 +82,13 @@ export type Source = {
 };
 
 // How a scope finds a top-level name. `item` marks a row scope (`./`, `../`).
+// `lexical` narrows what a bare name sees (default: everything `has` finds) —
+// a `*for` row shows bare names only its alias.
 export type Lookup = {
-    has:   (key: string) => boolean;
-    get:   (key: string) => unknown;
-    item?: () => Item;
+    has:      (key: string) => boolean;
+    get:      (key: string) => unknown;
+    item?:    () => Item;
+    lexical?: (key: string) => boolean;
 };
 
 // A name scope: a lookup plus the cells bound to it. A component runtime looks
@@ -102,8 +105,10 @@ export class Scope {
         this.item   = lookup.item;
     }
 
-    source(name: string): Source | null {
-        if (!this.lookup.has(firstPathSegment(name))) return null;
+    source(name: string, lexical = false): Source | null {
+        const key = firstPathSegment(name);
+        const { has, lexical: sees = has } = this.lookup;
+        if (!(lexical ? sees(key) : has(key))) return null;
         return {
             read:      ()   => this.value(name),
             ref:       ()   => this.ref(name),

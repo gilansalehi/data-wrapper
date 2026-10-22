@@ -104,7 +104,11 @@ disposers — so disposing a context disposes its subtree. Three kinds: root
 `block()`, `row(item)`) and returns an updater. `block()` and `row(item)`
 create child owners. The built-ins in `directives.ts` import only public
 types — the extensibility lock. If a built-in ever needs something private,
-the API is incomplete.
+the API is incomplete. A handler with `alias = true` also accepts
+`*name="item of list"` (`wire` splits it; `*for` is `*list` registered under
+a second name): each `row(item)` it creates names the item, and a bare name
+inside the row sees only that name — `./` still reads fields. Any other
+directive given the form throws.
 
 **R8. Every param has an owner.** A directive declares the params it reads
 (`listDirective.params = ['key']`); `@` owns its modifiers; every other param
@@ -130,7 +134,7 @@ only files above it, except that `engine.ts` registers the built-ins from
 | `formatters.ts` | ~150 | the `?param` pipeline (R8) and built-in formatters; leaf code |
 | `bind.ts` | ~120 | `$` writes (R3): property match, attribute fallback, security sinks; leaf code |
 | `engine.ts` | ~340 | types; owner tree (R6); rows; `resolve` (R2); `wire` incl. events (R4); `wake`; `DW_DIRECTIVES` |
-| `directives.ts` | ~135 | `*list`, `*if`, `*src` on the public API (R7) |
+| `directives.ts` | ~135 | `*list` (also `*for`), `*if`, `*src` on the public API (R7) |
 | `component.ts` | ~35 | component types; `ComponentRuntime`, the module + instance `Scope` |
 | `element.ts` | ~335 | `<data-wrapper>`: loader, props, slots, connect/disconnect |
 | `index.ts` | ~25 | public exports |
@@ -177,6 +181,9 @@ Ratified by the user:
 - **No shallow compare in `*list`** (2026-10-21). A computed list
   reconciles each flush, but an unchanged reconcile writes no DOM; the
   `Object.is` rule stays unmodified.
+- **`*for="item of list"` names row items** (2026-10-21). Same handler as
+  `*list`; with a name, bare names see only the name (as in `for…of`), so a
+  field can't shadow a component name and nested rows don't need `../`.
 - **Simplicity over speed** (2026-10-21): fastest to understand, fast
   enough to render, no needless compute.
 
@@ -203,6 +210,7 @@ Mapped 2026-10-19 (current → ideal → gap), closed in five steps.
 | 4 | 034 | Rows pushed every field unconditionally while runtimes pulled with `Object.is`; `Station` folded into `Cells` |
 | 5 | 035 | Registries accepted unreachable/duplicate names; `$readOnly` became `setAttribute('readonly', …)`; "reassign, don't mutate" unstated; stale literal-prop docs |
 | — | — | `action()` read by `$`/`*` now throws; lib split into one file per concern, no import cycles (2026-10-21) |
+| — | 038 | Added `*for="item of list"`: named row items, primitive lists, no `../` for nested rows |
 | — | 037 | Rows and runtimes were two scope shapes (row functions rendered as source text); non-name and root misses were silent; dead `_key` row attribute |
 
 Migration: the three consumers (this site, `csbhi`, `gilansalehi.github.io`)

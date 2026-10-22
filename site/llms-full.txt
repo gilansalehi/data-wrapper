@@ -174,9 +174,10 @@ export const removeTodo = action(event => {
 6. `*` Directives
 -----------------
 
-There are exactly three built-in directives:
+There are exactly four built-in directives:
 
 - `*list`
+- `*for`
 - `*if`
 - `*src`
 
@@ -197,6 +198,21 @@ a row binding context. The default row key is `id`; override it with `?key=...`.
         </li>
     </template>
 </ul>
+```
+
+`*for`
+
+`*for="todo of todos"` is `*list` with a name for each item, like `for…of`.
+Inside the row `todo` is the item: `todo/done`, `todo/task`, or `tag` itself
+for a list of plain values. A bare name sees only the alias, not the item's
+fields; `./task` still reads a field. Nested rows reach outer items by name
+instead of `../`. Keys and `?key=` work as in `*list`. Only directives whose
+handler sets `alias = true` accept `x of y`; any other directive throws.
+
+```html
+<template *for="todo of todos">
+    <li $class="todo/done?bool=done:" $text="todo/task"></li>
+</template>
 ```
 
 `*if`

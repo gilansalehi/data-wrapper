@@ -101,7 +101,7 @@ the built-ins from `directives.ts`, which imports only engine types):
 | `formatters.ts` | `?param` pipeline + built-in formatters (`DW_FORMATTERS`) |
 | `bind.ts` | `$` writes: property match, attribute fallback, security sinks |
 | `engine.ts` | types, owner tree, rows, `resolve`, `wire`, `wake`, `DW_DIRECTIVES` |
-| `directives.ts` | `*list`, `*if`, `*src` on the public API only |
+| `directives.ts` | `*list` (also `*for`), `*if`, `*src` on the public API only |
 | `component.ts` | component types; `ComponentRuntime`, the module + instance `Scope` |
 | `element.ts` | `<data-wrapper>`, the loader, props, slots |
 

@@ -42,9 +42,10 @@ URLs still resolve on the consuming app's origin. For example,
 
 ## Do Not Invent APIs
 
-data-wrapper has exactly three built-in directives:
+data-wrapper has exactly four built-in directives:
 
 - `*list`
+- `*for` (`*list` with a named item: `*for="todo of todos"`)
 - `*if`
 - `*src`
 
@@ -218,9 +219,22 @@ Inside `*list`, use `./` for row-relative data:
 </template>
 ```
 
+Or name the item with `*for`, like `for…of`. Bare names then see only the
+name (`task` alone does not read `todo.task`), and nested rows reach outer items
+by name instead of `../`:
+
+```html
+<template *for="todo of todos">
+    <li>
+        <input type="checkbox" $checked="todo/done" @change="toggle">
+        <span $text="todo/task"></span>
+    </li>
+</template>
+```
+
 ## Structural Templates
 
-`*list`, `*if`, and `*src` live on `<template>` elements. Keep structural
+`*list`, `*for`, `*if`, and `*src` live on `<template>` elements. Keep structural
 template bodies to one root element. The runtime clones the first element child
 from a structural template.
 

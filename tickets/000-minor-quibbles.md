@@ -72,6 +72,16 @@ landed in ticket 031):
   led Codex to reach for an imperative DOM-querying fix before converting it
   to the declarative pattern.
 
+### 9. Small lib follow-ups (tickets 037–038)
+
+- `bind.ts` `propertyFor` rebuilds an own-property map for every `$` binding.
+  Nearly all elements have no own properties, so this is wasted work.
+- `Cells.subscribe` sets `pending` when a cell is added mid-flush, even though
+  the new cell was read on subscribe. Prove that's unneeded with a test, then
+  drop it.
+- `*for="tag of tags"` over items with a `tag` field: `./tag` reads the item,
+  not the field (the alias wins).
+
 ## Non-Goals
 
 - No behavioral changes.

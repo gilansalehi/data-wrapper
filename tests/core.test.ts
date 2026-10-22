@@ -320,6 +320,76 @@ test('removing a row tears down subscriptions created by nested lists', () => {
     }
 });
 
+// --- *for ---------------------------------------------------------------------
+
+const li = (attrs: Record<string, string>): Element => {
+    const node = document.createElement('li');
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+};
+
+const listOf = (directive: string, source: string, child: Element) => {
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate(directive, source, child));
+    return ul;
+};
+
+test('*for names each row item, and updates it like any row', () => {
+    let todos = [{ id: 1, title: 'a', done: false }, { id: 2, title: 'b', done: true }];
+    const el = wrapperWithRuntime({ todos: () => todos });
+    el.append(listOf('for', 'todo of todos', li({ '$text': 'todo/title', '$class': 'todo/done?bool=done:' })));
+    wake(el, rootContext(el));
+
+    expect(rowText(el)).toEqual(['a', 'b']);
+    expect([...el.querySelectorAll('li')].map(n => n.className)).toEqual(['', 'done']);
+    todos[0].title = 'a2';
+    todos = [...todos, { id: 3, title: 'c', done: false }];
+    flush();
+    expect(rowText(el)).toEqual(['a2', 'b', 'c']);
+});
+
+test('*for over primitives binds the item itself', () => {
+    const el = wrapperWithRuntime({ tags: ['x', 'y'] });
+    el.append(listOf('for', 'tag of tags', li({ '$text': 'tag' })));
+    wake(el, rootContext(el));
+
+    expect(rowText(el)).toEqual(['x', 'y']);
+});
+
+test('nested *for rows read the outer item by name', () => {
+    const el = wrapperWithRuntime({ groups: [{ id: 1, name: 'g', tags: ['x', 'y'] }] });
+    const inner = li({ '$text': 'group/name' });
+    const outer = document.createElement('div');
+    outer.append(listOf('for', 'tag of group/tags', inner));
+    el.append(structuralTemplate('for', 'group of groups', outer));
+    wake(el, rootContext(el));
+
+    expect(rowText(el)).toEqual(['g', 'g']);
+});
+
+// With an alias, bare names see only the alias: a row field no longer shadows
+// a component name, and `./` still reads fields explicitly.
+test('*for rows expose bare names only through the alias', () => {
+    const el = wrapperWithRuntime({ items: [{ id: 1, label: 'row' }], label: 'component' });
+    const row = li({});
+    const bare = document.createElement('span');
+    bare.setAttribute('$text', 'label');
+    const field = document.createElement('b');
+    field.setAttribute('$text', './label');
+    row.append(bare, field);
+    el.append(listOf('for', 'item of items', row));
+    wake(el, rootContext(el));
+
+    expect(el.querySelector('span')?.textContent).toBe('component');
+    expect(el.querySelector('b')?.textContent).toBe('row');
+});
+
+test('"item of list" on a directive without rows throws', () => {
+    const el = wrapperWithRuntime({ items: [] });
+    el.append(structuralTemplate('if', 'item of items', document.createElement('span')));
+    expect(() => wake(el, rootContext(el))).toThrow(/does not take "item of list"/);
+});
+
 test('wake skips SVG subtrees', () => {
     const el = wrapperWithRuntime({ label: 'blocked' });
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

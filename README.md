@@ -57,8 +57,9 @@ The template syntax is intentionally small:
 | `*` | `*list="items"` | Read a binding and drive a structural directive. |
 | `@` | `@click="save"` | Listen for an event and invoke a component action. |
 
-The built-in directives are `*list`, `*if`, and `*src`. A `*list` directive
-creates a row binding context for each item. A `*if` directive inserts or removes
+The built-in directives are `*list`, `*for`, `*if`, and `*src`. A `*list` directive
+creates a row binding context for each item; `*for="todo of todos"` is the same
+directive with a name for each item (`todo/done`). A `*if` directive inserts or removes
 a template body based on the truthiness of the bound value. A `*src` directive
 fills a template outlet from a view URL, captured child nodes, or fallback
 content.

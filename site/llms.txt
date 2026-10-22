@@ -22,7 +22,8 @@ Core facts:
   `<script src="https://data-wrapper.org/dist/data-wrapper.min.js"></script>`
   and `<data-wrapper src="/views/example.html"></data-wrapper>`.
 - Views may contain one `<script type="module" data-module="...">`.
-- Built-in directives are exactly `*list`, `*if`, and `*src`.
+- Built-in directives are exactly `*list`, `*for`, `*if`, and `*src`.
+  `*for="todo of todos"` is `*list` with a name: rows bind `todo/done`.
 - Bindings are attributes. Do not invent `{{ interpolation }}`, `*for`,
   `*each`, `*match`, `bind:value`, or inline expression syntax.
 - Named module exports are shared component state. A default export factory
