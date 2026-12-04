@@ -395,6 +395,14 @@ future source resolvers. They are inert today.
 There is no lifecycle hook matrix beyond the default factory and
 `context.cleanup()`.
 
+If loads overlap, only the latest request may replace a wrapper's content.
+Disconnecting a wrapper cancels its pending load after the disconnect check;
+moving it elsewhere in the same task preserves its instance and pending load.
+
+For performance work, `bun run bench:local` runs a browser trend check against
+the keyed table adapter in `benchmarks/js-framework-benchmark/`. Its results
+are local diagnostics, not official cross-framework rankings.
+
 There is no SSR or hydration path. data-wrapper is client-rendered.
 
 ## Docs

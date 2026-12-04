@@ -43,6 +43,12 @@ type ImportShim = (specifier: string) => Promise<ComponentModule>;
 type ShimGlobal = typeof globalThis & { importShim?: ImportShim };
 
 const componentModules = new Map<string, ComponentModuleRecord>();
+const loadVersions = new WeakMap<Wrapper, number>();
+const nextLoadVersion = (wrapper: Wrapper): number => {
+    const version = (loadVersions.get(wrapper) ?? 0) + 1;
+    loadVersions.set(wrapper, version);
+    return version;
+};
 let shimPromise: Promise<ImportShim> | undefined;
 const viewSourceOrigin = document.location.origin;
 const isTrustedViewSource = (url: URL): boolean =>
@@ -246,6 +252,7 @@ export class DataWrapper extends HTMLElement {
         queueMicrotask(() => {
             this._disconnectQueued = false;
             if (this.isConnected) return;
+            nextLoadVersion(this);
             // unwake before destroy so factory cleanups (registered via ctx.cleanup)
             // run while the component runtime is still live — an action can flush
             // state during teardown.
@@ -258,7 +265,9 @@ export class DataWrapper extends HTMLElement {
 }
 
 export const load: WrapperLoader = async (wrapper: Wrapper, src: string, ctx?: BindingContext) => {
+    const version = nextLoadVersion(wrapper);
     if (wrapper._loadedSrc === src) return;
+    const isCurrent = () => loadVersions.get(wrapper) === version;
 
     const url  = new URL(src, document.baseURI);
     if (!isTrustedViewSource(url)) {
@@ -268,10 +277,12 @@ export const load: WrapperLoader = async (wrapper: Wrapper, src: string, ctx?: B
 
     const props = inputProps(src, url, ctx);
     const res  = await fetch(url);
+    if (!isCurrent()) return;
     if (!res.ok) {
         throw new Error(`Component view ${url.href} failed to load: ${res.status} ${res.statusText}`.trim());
     }
     const html = await res.text();
+    if (!isCurrent()) return;
     const tpl  = document.createElement('template');
     tpl.innerHTML = html;
 
@@ -290,6 +301,7 @@ export const load: WrapperLoader = async (wrapper: Wrapper, src: string, ctx?: B
     if (script) {
         script.remove();
         componentModule = await importComponent(script, url);
+        if (!isCurrent()) return;
         const factory = componentModule.default;
         if (factory !== undefined) {
             if (typeof factory !== 'function') {

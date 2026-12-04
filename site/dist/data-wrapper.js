@@ -1,22 +1,216 @@
+// src/lib/bind.ts
+var PROP_ALIASES = {
+  text: "textContent",
+  unsafehtml: "innerHTML"
+};
+var URL_ATTRS = new Set([
+  "href",
+  "src",
+  "action",
+  "formaction",
+  "data",
+  "ping",
+  "poster",
+  "background"
+]);
+var CONTROL_CHARS = /[\u0000-\u0020]+/g;
+var URL_SCHEME = /^[a-z][a-z0-9+.-]*(?=:)/i;
+var URL_SCHEMES_COMMON = new Set(["http", "https"]);
+var URL_SCHEMES_EXTRA = {
+  href: new Set(["mailto", "tel"]),
+  src: new Set(["data", "blob"]),
+  poster: new Set(["data", "blob"])
+};
+var isAllowedUrl = (prop, val) => {
+  const scheme = String(val).replace(CONTROL_CHARS, "").match(URL_SCHEME)?.[0].toLowerCase();
+  if (!scheme)
+    return true;
+  return URL_SCHEMES_COMMON.has(scheme) || (URL_SCHEMES_EXTRA[prop]?.has(scheme) ?? false);
+};
+var writable = (d) => !!d.set || !!d.writable && typeof d.value !== "function";
+var propIndex = new WeakMap;
+var indexProps = (obj, index) => {
+  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(obj)))
+    if (writable(d) && !index.has(k.toLowerCase()))
+      index.set(k.toLowerCase(), k);
+};
+var propertyFor = (el, name) => {
+  const own = new Map;
+  indexProps(el, own);
+  const proto = Object.getPrototypeOf(el);
+  let index = propIndex.get(proto);
+  if (!index) {
+    index = new Map;
+    for (let o = proto;o; o = Object.getPrototypeOf(o))
+      indexProps(o, index);
+    propIndex.set(proto, index);
+  }
+  const key = name.toLowerCase();
+  return own.get(key) ?? index.get(key) ?? null;
+};
+var setter = (el, name) => {
+  const prop = propertyFor(el, name);
+  const urlProp = name.toLowerCase();
+  return (val) => {
+    if (URL_ATTRS.has(urlProp) && !isAllowedUrl(urlProp, val)) {
+      console.warn(`data-wrapper: blocked disallowed URL scheme in ${name}="${String(val)}"`);
+      return;
+    }
+    if (prop)
+      el[prop] = prop === "textContent" ? String(val ?? "") : val;
+    else
+      el.setAttribute(name, String(val));
+  };
+};
+var bind = (el, prop) => {
+  const lower = prop.toLowerCase();
+  if (lower === "innerhtml" || lower === "outerhtml") {
+    throw new Error(`$${prop} is blocked: binding raw HTML is an XSS risk. Use $text for ` + `safe text, or $unsafeHTML to opt into raw HTML when you trust the value.`);
+  }
+  if (lower.length > 2 && lower.startsWith("on")) {
+    throw new Error(`$${prop} is blocked: bind events with @${lower.slice(2)} (the @event ` + `interface), not a $ property binding.`);
+  }
+  if (prop === "class") {
+    const base = el.className;
+    const set = setter(el, "className");
+    return (v) => {
+      if (v == null)
+        return;
+      set((base + " " + String(v)).replace(/\s+/g, " ").trim());
+    };
+  }
+  return setter(el, PROP_ALIASES[lower] || prop);
+};
+
+// src/lib/directives.ts
+var firstElement = (tpl) => tpl.content.cloneNode(true).firstElementChild;
+var mount = (block, anchor, nodes, wake) => {
+  for (const node of nodes)
+    anchor.parentNode?.insertBefore(node, anchor);
+  block.cleanup(() => {
+    for (const node of nodes)
+      node.remove();
+  });
+  for (const node of nodes)
+    if (node instanceof Element)
+      wake(node, block.ctx);
+  return block;
+};
+var listDirective = ({ el, params, row, wake }) => {
+  const tpl = el;
+  const container = tpl.parentElement;
+  if (!container)
+    return () => {};
+  const rows = new Map;
+  const keyProp = params.get("key") || "id";
+  return (value) => {
+    const items = Array.isArray(value) ? value : [];
+    const active = new Set;
+    const fresh = [];
+    let cursor = tpl.nextSibling;
+    for (const item of items) {
+      const id = item[keyProp] ?? JSON.stringify(item);
+      active.add(id);
+      let r = rows.get(id);
+      if (!r) {
+        const node = firstElement(tpl);
+        const owner = row(item);
+        owner.cleanup(() => node.remove());
+        r = { node, owner };
+        rows.set(id, r);
+        fresh.push(r);
+      } else {
+        r.owner.update(item);
+      }
+      if (r.node.parentNode !== container || r.node !== cursor && r.node.nextSibling !== cursor)
+        container.insertBefore(r.node, cursor);
+      cursor = r.node.nextSibling;
+    }
+    for (const [id, r] of rows) {
+      if (active.has(id))
+        continue;
+      r.owner.dispose();
+      rows.delete(id);
+    }
+    for (const r of fresh)
+      wake(r.node, r.owner.ctx);
+  };
+};
+listDirective.params = ["key"];
+listDirective.alias = true;
+var ifDirective = ({ el, block, wake }) => {
+  const tpl = el;
+  const anchor = document.createComment("dw-if");
+  tpl.replaceWith(anchor);
+  let live = null;
+  return (value) => {
+    if (value && !live) {
+      const node = firstElement(tpl);
+      if (node)
+        live = mount(block(), anchor, [node], wake);
+    } else if (!value && live) {
+      live.dispose();
+      live = null;
+    }
+  };
+};
+var isChildNode = (value) => value instanceof Node && ("remove" in value);
+var isNodeList = (value) => Array.isArray(value) && value.every(isChildNode);
+var outletNodes = (value, tpl) => {
+  const src = typeof value === "string" ? value.trim() : "";
+  if (src) {
+    const child = document.createElement("data-wrapper");
+    child.setAttribute("src", src);
+    return [child];
+  }
+  const projected = isChildNode(value) ? [value] : isNodeList(value) && value.length ? [...value] : null;
+  if (!projected)
+    return [...tpl.content.cloneNode(true).childNodes];
+  for (const node of projected)
+    if (node instanceof Element)
+      node.removeAttribute("slot");
+  return projected;
+};
+var srcDirective = ({ el, block, wake }) => {
+  const tpl = el;
+  const anchor = document.createComment("dw-src");
+  tpl.replaceWith(anchor);
+  let live = null;
+  return (value) => {
+    live?.dispose();
+    live = mount(block(), anchor, outletNodes(value, tpl), wake);
+  };
+};
+
 // src/lib/utils.ts
 var DWRL_BASE = "dwrl://data-wrapper/";
+var DWRL_PROTOCOL = "dwrl:";
+var BARE_PATH = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*$/;
+var scopeOf = (raw, protocol, depth, rel) => protocol !== DWRL_PROTOCOL ? "reserved" : raw.startsWith("//") ? "wrapper" : raw.startsWith("/") ? "root" : depth > 0 || rel ? "row" : "lexical";
 var pURL = (raw) => {
-  let parent = 0;
+  let depth = 0;
   let input = raw;
   while (input.startsWith("../")) {
-    parent += 1;
+    depth += 1;
     input = input.slice(3);
   }
-  let isRel = input.startsWith("./");
-  const url = new URL(input.slice(isRel ? 1 : 0), DWRL_BASE);
+  let rel = input.startsWith("./");
+  const url = new URL(input.slice(rel ? 1 : 0), DWRL_BASE);
   let path = url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname;
   if (path.startsWith("./")) {
-    isRel = true;
+    rel = true;
     path = path.slice(2);
   }
-  return { path, isRel, parent, params: url.searchParams, host: url.hostname, protocol: url.protocol };
+  const scope = scopeOf(raw, url.protocol, depth, rel);
+  const bare = BARE_PATH.test(path) && (scope !== "lexical" || BARE_PATH.test(raw.split(/[?#]/, 1)[0]));
+  return { scope, depth, path, bare, params: url.searchParams, host: url.hostname, protocol: url.protocol };
 };
-var p = pURL;
+var firstPathSegment = (path) => path.split("/")[0] ?? "";
+var restPath = (path) => {
+  const i = path.indexOf("/");
+  return i === -1 ? "" : path.slice(i + 1);
+};
+var hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 var readPath = (obj, path) => !path ? obj : path.split("/").reduce((acc, k) => acc == null ? undefined : acc[k], obj);
 var q = (s, ctx = document) => [...ctx.querySelectorAll(s)];
 var emit = (name, detail, ctx = document) => ctx.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
@@ -24,80 +218,40 @@ var on = (name, cb, ctx = document) => {
   ctx.addEventListener(name, cb);
   return () => ctx.removeEventListener(name, cb);
 };
-var cloneTemplate = (tpl) => tpl.content.cloneNode(true).firstElementChild;
 
-// src/lib/engine.ts
-var rootContext = (wrapper) => ({ wrapper, scope: wrapper._component ?? null, parent: null, unsubs: wrapper._unsubs });
-var childContext = (parent, row) => ({ wrapper: parent.wrapper, scope: rowScope(row), parent, unsubs: row.unsubs });
-var blockContext = (parent, unsubs) => ({ wrapper: parent.wrapper, scope: null, parent, unsubs });
-var nearestItemScope = (ctx) => {
-  for (let c = ctx;c; c = c.parent)
-    if (c.scope?.item)
-      return c.scope;
-  return null;
-};
-var parentItemScope = (ctx, levels) => {
-  for (let c = ctx;c; c = c.parent) {
-    if (!c.scope?.item)
-      continue;
-    if (levels === 0)
-      return c.scope;
-    levels -= 1;
+class Registry extends Map {
+  kind;
+  valid;
+  rule;
+  constructor(kind, valid, rule) {
+    super();
+    this.kind = kind;
+    this.valid = valid;
+    this.rule = rule;
   }
-  return null;
-};
-var rootScope = (ctx) => {
-  let root = ctx;
-  while (root.parent)
-    root = root.parent;
-  return root.scope;
-};
-var nearestItem = (ctx) => nearestItemScope(ctx)?.item?.();
-var ownerUnsubs = (ctx) => ctx.unsubs;
-var own = (ctx, off) => {
-  ownerUnsubs(ctx).push(off);
-};
-var subscribe = (st, ch, sub, value) => {
-  const subs = st[ch] ??= [];
-  subs.push(sub);
-  sub(value);
-  return () => {
-    const i = subs.indexOf(sub);
-    if (i !== -1)
-      subs.splice(i, 1);
-  };
-};
-var publish = (st, ch, value) => {
-  for (const sub of [...st[ch] ?? []])
-    sub(value);
-};
-var unwire = (offs) => {
-  for (const off of offs)
-    off();
-  offs.length = 0;
-};
-var unwake = (wrapper) => {
-  for (const cache of wrapper._listCache.values())
-    for (const row of cache.values())
-      unwire(row.unsubs);
-  unwire(wrapper._unsubs);
-  for (const el of wakeNodes(wrapper))
-    el.removeAttribute(LIVE);
-};
-var isCapturableSlotNode = (node) => node.nodeType !== Node.COMMENT_NODE && (node.nodeType !== Node.TEXT_NODE || !!node.textContent?.trim());
-var captureSlots = (wrapper) => {
-  const slots = Object.create(null);
-  for (const node of [...wrapper.childNodes]) {
-    if (!isCapturableSlotNode(node))
-      continue;
-    const key = node instanceof Element ? node.getAttribute("slot") ?? "" : "";
-    (slots[key] ??= []).push(node);
+  set(name, value) {
+    if (!this.valid.test(name))
+      throw new Error(`data-wrapper: ${this.kind} name "${name}" can never match: ${this.rule}`);
+    if (this.has(name))
+      throw new Error(`data-wrapper: ${this.kind} "${name}" is already registered; delete it first to replace it`);
+    return super.set(name, value);
   }
-  for (const key of Object.keys(slots))
-    Object.freeze(slots[key]);
-  return Object.freeze(slots);
+}
+
+// src/lib/formatters.ts
+var unknownParam = (k, attr) => {
+  throw new Error(`data-wrapper: unknown param "?${k}" in ${attr.name}="${attr.value}"`);
 };
-var DW_DIRECTIVES = new Map;
+var formatter = (params, consumed, attr) => {
+  const steps = [];
+  for (const [k, v] of params) {
+    if (consumed.includes(k))
+      continue;
+    const fn = DW_FORMATTERS.get(k) ?? unknownParam(k, attr);
+    steps.push((x) => fn(x, v));
+  }
+  return (value) => steps.reduce((v, step) => step(v), value);
+};
 var text = (value) => value == null ? "" : String(value);
 var numberValue = (value) => {
   if (value == null || value === "")
@@ -191,7 +345,8 @@ var uniqueValue = (value, arg) => {
     return true;
   });
 };
-var DW_FORMATTERS = new Map([
+var DW_FORMATTERS = new Registry("formatter", /^[^\s&=?#/]+$/, "query-param keys cannot contain whitespace, &, =, ?, #, or /");
+for (const [name, fn] of [
   ["bool", (v, arg) => boolLabel(v, arg, "true", "false")],
   ["default", (v, arg) => v == null || v === "" ? text(arg) : v],
   ["case", caseText],
@@ -239,205 +394,343 @@ var DW_FORMATTERS = new Map([
       return text(v);
     }
   }]
-]);
-var PROP_ALIASES = {
-  text: "textContent",
-  class: "className",
-  unsafeHTML: "innerHTML",
-  unsafehtml: "innerHTML"
-};
-var URL_ATTRS = new Set([
-  "href",
-  "src",
-  "action",
-  "formaction",
-  "data",
-  "ping",
-  "poster",
-  "background"
-]);
-var CONTROL_CHARS = /[\u0000-\u0020]+/g;
-var URL_SCHEME = /^[a-z][a-z0-9+.-]*(?=:)/i;
-var URL_SCHEMES_COMMON = new Set(["http", "https"]);
-var URL_SCHEMES_EXTRA = {
-  href: new Set(["mailto", "tel"]),
-  src: new Set(["data", "blob"]),
-  poster: new Set(["data", "blob"])
-};
-var isAllowedUrl = (prop, val) => {
-  const scheme = String(val).replace(CONTROL_CHARS, "").match(URL_SCHEME)?.[0].toLowerCase();
-  if (!scheme)
-    return true;
-  return URL_SCHEMES_COMMON.has(scheme) || (URL_SCHEMES_EXTRA[prop]?.has(scheme) ?? false);
-};
-var setProp = (el, prop, val) => {
-  const urlProp = prop.toLowerCase();
-  if (URL_ATTRS.has(urlProp) && !isAllowedUrl(urlProp, val)) {
-    console.warn(`data-wrapper: blocked disallowed URL scheme in ${prop}="${String(val)}"`);
-    return;
+])
+  DW_FORMATTERS.set(name, fn);
+
+// src/lib/reactivity.ts
+class Cells {
+  static live = new Set;
+  cells = new Map;
+  reader;
+  flushing = false;
+  pending = false;
+  constructor(reader) {
+    this.reader = reader;
   }
-  const value = prop === "textContent" ? String(val ?? "") : val;
-  if (prop in el)
-    el[prop] = value;
-  else
-    el.setAttribute(prop, String(val));
-};
-var bind = (el, prop) => {
-  const lower = prop.toLowerCase();
-  if (lower === "innerhtml" || lower === "outerhtml") {
-    throw new Error(`$${prop} is blocked: binding raw HTML is an XSS risk. Use $text for ` + `safe text, or $unsafeHTML to opt into raw HTML when you trust the value.`);
-  }
-  if (lower.length > 2 && lower.startsWith("on")) {
-    throw new Error(`$${prop} is blocked: bind events with @${lower.slice(2)} (the @event ` + `interface), not a $ property binding.`);
-  }
-  if (prop === "class") {
-    const base = el.className;
-    return (v) => {
-      if (v == null)
+  subscribe(name, sub) {
+    let cell = this.cells.get(name);
+    if (!cell) {
+      const read = this.reader(name);
+      cell = { read, value: read(), subs: [] };
+      this.cells.set(name, cell);
+      Cells.live.add(this);
+      if (this.flushing)
+        this.pending = true;
+    }
+    const c = cell;
+    c.subs.push(sub);
+    sub(c.value);
+    return () => {
+      const i = c.subs.indexOf(sub);
+      if (i !== -1)
+        c.subs.splice(i, 1);
+      if (c.subs.length || this.cells.get(name) !== c)
         return;
-      setProp(el, "className", (base + " " + String(v)).replace(/\s+/g, " ").trim());
+      this.cells.delete(name);
+      if (!this.cells.size)
+        Cells.live.delete(this);
     };
   }
-  const alias = PROP_ALIASES[prop] || prop;
-  return (v) => setProp(el, alias, v);
-};
-var TOKENS = "@$*";
-var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-var LIVE = "_live";
-var BARE_PATH = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*$/;
-var BARE_BINDING = /^[a-zA-Z_$][a-zA-Z0-9_$]*(?:\/[a-zA-Z_$][a-zA-Z0-9_$]*)*(?:[?#].*)?$/;
-var DWRL_PROTOCOL = "dwrl:";
-var formatter = (params) => {
-  const steps = [];
-  for (const [k, v] of params) {
-    if (k === "key" || k === "prevent" || k === "stop" || k === "immediate")
-      continue;
-    const fn = DW_FORMATTERS.get(k);
-    if (fn)
-      steps.push((x) => fn(x, v));
+  flush() {
+    if (this.flushing) {
+      this.pending = true;
+      return;
+    }
+    this.flushing = true;
+    try {
+      do {
+        this.pending = false;
+        for (const [name, cell] of [...this.cells]) {
+          if (this.cells.get(name) !== cell)
+            continue;
+          const value = cell.read();
+          if (Object.is(value, cell.value))
+            continue;
+          cell.value = value;
+          for (const sub of [...cell.subs])
+            sub(value);
+        }
+      } while (this.pending);
+    } finally {
+      this.flushing = false;
+    }
   }
-  return (value) => steps.reduce((v, step) => step(v), value);
-};
-var rowSource = (row, path) => ({
-  read: () => readPath(row.item, path),
-  subscribe: (cb) => subscribe(row.subs, path, cb, readPath(row.item, path))
-});
-var firstPathSegment = (path) => path.split("/")[0] ?? "";
-var hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-var isCrossWrapperBinding = (raw) => raw.startsWith("//");
-var isRootBinding = (raw) => raw.startsWith("/") && !isCrossWrapperBinding(raw);
-var isReservedProtocol = (protocol) => protocol !== DWRL_PROTOCOL;
-var rowScope = (row) => ({
-  source: (path) => hasOwn(row.item, firstPathSegment(path)) ? rowSource(row, path) : null,
-  item: () => row.item
-});
-var resolveSource = (ctx, path, isRel, parent = 0, raw, host = "") => {
-  if (!BARE_PATH.test(path))
-    return null;
-  if (raw !== undefined && isCrossWrapperBinding(raw)) {
-    const target = ctx.wrapper.ownerDocument.getElementById(host);
-    if (!target?.matches("data-wrapper"))
+  clear() {
+    Cells.live.delete(this);
+    this.cells.clear();
+  }
+}
+
+class Scope {
+  item;
+  lookup;
+  cells = new Cells((name) => () => this.value(name));
+  constructor(lookup) {
+    this.lookup = lookup;
+    this.item = lookup.item;
+  }
+  source(name, lexical = false) {
+    const key = firstPathSegment(name);
+    const { has, lexical: sees = has } = this.lookup;
+    if (!(lexical ? sees(key) : has(key)))
       return null;
-    return target._component?.source(path) ?? null;
+    return {
+      read: () => this.value(name),
+      ref: () => this.ref(name),
+      subscribe: (cb) => this.cells.subscribe(name, cb)
+    };
   }
-  if (raw !== undefined && isRootBinding(raw))
-    return rootScope(ctx)?.source(path) ?? null;
-  if (parent > 0)
-    return parentItemScope(ctx, parent)?.source(path) ?? null;
-  if (isRel)
-    return nearestItemScope(ctx)?.source(path) ?? null;
-  if (raw !== undefined && !BARE_BINDING.test(raw))
-    return null;
+  flush() {
+    this.cells.flush();
+  }
+  destroy() {
+    this.cells.clear();
+  }
+  value(name) {
+    const v = this.lookup.get(firstPathSegment(name));
+    const base = typeof v === "function" ? v() : v;
+    return readPath(base, restPath(name));
+  }
+  ref(name) {
+    const rest = restPath(name);
+    return rest ? readPath(this.value(firstPathSegment(name)), rest) : this.lookup.get(name);
+  }
+}
+var flush = () => {
+  for (const cells of Cells.live)
+    cells.flush();
+};
+var _scheduled = false;
+var _scheduleFlush = () => {
+  if (_scheduled)
+    return;
+  _scheduled = true;
+  queueMicrotask(() => {
+    _scheduled = false;
+    flush();
+  });
+};
+var ACTION = Symbol("dw:action");
+var isAction = (value) => typeof value === "function" && !!value[ACTION];
+function action(input) {
+  if (typeof input === "function") {
+    if (input[ACTION])
+      return input;
+    const wrapped = (...args) => {
+      let result;
+      try {
+        result = input(...args);
+      } finally {
+        _scheduleFlush();
+      }
+      if (result instanceof Promise)
+        result.finally(_scheduleFlush).catch(() => {});
+      return result;
+    };
+    wrapped[ACTION] = true;
+    return wrapped;
+  }
+  if (input && typeof input === "object") {
+    const out = {};
+    for (const k of Object.keys(input))
+      out[k] = action(input[k]);
+    return out;
+  }
+  throw new TypeError("action() expects a function or an object of functions");
+}
+
+// src/lib/engine.ts
+var rootContext = (wrapper) => ({ wrapper, scope: wrapper._component ?? null, parent: null, unsubs: wrapper._unsubs });
+var own = (ctx, off) => {
+  ctx.unsubs.push(off);
+};
+var unwire = (offs) => {
+  for (const off of offs.splice(0))
+    off();
+};
+var ownerOf = (parent, scope) => {
+  const ctx = { wrapper: parent.wrapper, scope, parent, unsubs: [] };
+  const dispose = () => {
+    const i = parent.unsubs.indexOf(dispose);
+    if (i !== -1)
+      parent.unsubs.splice(i, 1);
+    unwire(ctx.unsubs);
+  };
+  parent.unsubs.push(dispose);
+  return { ctx, cleanup: (off) => own(ctx, off), dispose };
+};
+var rowScopeAt = (ctx, depth) => {
   for (let c = ctx;c; c = c.parent) {
-    const source = c.scope?.source(path);
-    if (source)
-      return source;
+    if (!c.scope?.item)
+      continue;
+    if (depth === 0)
+      return c.scope;
+    depth -= 1;
   }
   return null;
 };
+var rootScope = (ctx) => {
+  let root = ctx;
+  while (root.parent)
+    root = root.parent;
+  return root.scope;
+};
+var nearestItem = (ctx) => rowScopeAt(ctx, 0)?.item?.();
+var rowOwnerOf = (parent, item, alias) => {
+  let current = item;
+  const scope = new Scope({
+    has: (key) => key === alias || hasOwn(current, key),
+    get: (key) => key === alias ? current : current[key],
+    item: () => current,
+    lexical: alias ? (key) => key === alias : undefined
+  });
+  return {
+    ...ownerOf(parent, scope),
+    update: (next) => {
+      current = next;
+      scope.flush();
+    }
+  };
+};
+var resolve = (ctx, address) => {
+  const { scope, depth, path, bare, host } = address;
+  if (!bare)
+    return null;
+  switch (scope) {
+    case "wrapper": {
+      const target = ctx.wrapper.ownerDocument.getElementById(host);
+      if (!target?.matches("data-wrapper"))
+        return null;
+      return target._component?.source(path) ?? null;
+    }
+    case "root":
+      return rootScope(ctx)?.source(path) ?? null;
+    case "row":
+      return rowScopeAt(ctx, depth)?.source(path) ?? null;
+    case "reserved":
+      return null;
+    case "lexical":
+      for (let c = ctx;c; c = c.parent) {
+        const source = c.scope?.source(path, true);
+        if (source)
+          return source;
+      }
+      return null;
+  }
+};
 var staticSource = (value) => ({
   read: () => value,
+  ref: () => value,
   subscribe: (cb) => {
     cb(value);
     return () => {};
   }
 });
-var canFallbackToStatic = (raw, path, parent) => BARE_BINDING.test(raw) || raw.startsWith("./") && BARE_PATH.test(path) || parent > 0 && BARE_PATH.test(path);
-var resolveBinding = (ctx, path, isRel, parent, raw, host) => {
-  const source = resolveSource(ctx, path, isRel, parent, raw, host);
+var resolveValue = (ctx, address, raw) => {
+  const source = resolve(ctx, address);
   if (source)
-    return { source, missed: false };
-  if (isCrossWrapperBinding(raw)) {
-    console.warn(`data-wrapper: unresolved cross-wrapper binding "${raw}"`);
-    return { source: null, missed: false };
+    return source;
+  console.warn(`data-wrapper: unresolved binding "${raw}"`);
+  const { scope, bare, path } = address;
+  return bare && (scope === "lexical" || scope === "row") ? staticSource(path) : null;
+};
+var EVENT_MODIFIERS = ["prevent", "stop", "immediate"];
+var wireEvent = (el, attr, address, ctx) => {
+  const { path, params } = address;
+  const type = attr.name.slice(1);
+  const raw = attr.value;
+  if (!path)
+    return;
+  for (const k of params.keys())
+    if (!EVENT_MODIFIERS.includes(k))
+      unknownParam(k, attr);
+  const source = resolve(ctx, address);
+  const handler = () => {
+    const fn = source?.ref();
+    return typeof fn === "function" ? fn : null;
+  };
+  if (!handler()) {
+    const why = source ? "is not a function" : "matches no action";
+    console.warn(`data-wrapper: @${type}="${raw}" ${why}; dispatching the "${path}" event only`);
   }
-  if (!canFallbackToStatic(raw, path, parent))
-    return { source: null, missed: false };
-  return { source: staticSource(path), missed: true };
+  let dispatching = false;
+  own(ctx, on(type, (e) => {
+    if (dispatching)
+      return;
+    if (params.has("prevent"))
+      e.preventDefault();
+    if (params.has("stop"))
+      e.stopPropagation();
+    if (params.has("immediate"))
+      e.stopImmediatePropagation();
+    const detail = { originalEvent: e, path, item: nearestItem(ctx) };
+    const ev = new CustomEvent(path, { bubbles: true, cancelable: true, detail });
+    let allowed;
+    dispatching = true;
+    try {
+      allowed = el.dispatchEvent(ev);
+    } finally {
+      dispatching = false;
+    }
+    const fn = allowed ? handler() : null;
+    if (fn)
+      action(fn)(ev);
+  }, el));
 };
-var warnStaticFallback = (value) => {
-  console.warn(`data-wrapper: unresolved binding "${value}" rendered as a static literal`);
+var refuseAction = (source, attr) => {
+  if (!isAction(source.ref()))
+    return;
+  throw new Error(`data-wrapper: ${attr.name}="${attr.value}" reads an action as a value; ` + `bind actions with @event (e.g. @click="${attr.value}")`);
 };
+var FOR_OF = /^\s*([a-zA-Z_$][\w$]*)\s+of\s+(\S+)\s*$/;
 var wire = (el, attr, ctx, load) => {
   const { name, value } = attr;
   const token = name[0];
   const prop = name.slice(1);
-  const dwrl = p(value);
-  const { path, isRel, parent, params, host, protocol } = dwrl;
-  const wrapper = ctx.wrapper;
-  if (isReservedProtocol(protocol))
+  const forOf = token === "*" ? FOR_OF.exec(value) : null;
+  const alias = forOf?.[1];
+  const address = pURL(forOf ? forOf[2] : value);
+  if (address.scope === "reserved")
     return;
-  if (token === "@") {
-    if (!path)
-      return;
-    const off = on(prop, (e) => {
-      if (e instanceof CustomEvent && e.type === path)
-        return;
-      if (params.has("prevent"))
-        e.preventDefault();
-      if (params.has("stop"))
-        e.stopPropagation();
-      if (params.has("immediate"))
-        e.stopImmediatePropagation();
-      const detail = { originalEvent: e, path, isRel, item: nearestItem(ctx) };
-      emit(path, detail, el);
-    }, el);
-    own(ctx, off);
-    if (BARE_BINDING.test(value) || isRootBinding(value)) {
-      const actionOff = wrapper._component?.activateAction(path);
-      if (actionOff)
-        own(ctx, actionOff);
-    }
-    return;
-  }
-  const { source, missed } = resolveBinding(ctx, path, isRel, parent, value, host);
-  if (!source)
-    return;
-  if (missed)
-    warnStaticFallback(value);
-  const format = formatter(params);
+  if (token === "@")
+    return wireEvent(el, attr, address, ctx);
   if (token === "$") {
+    const format = formatter(address.params, [], attr);
+    const source = resolveValue(ctx, address, value);
+    if (!source)
+      return;
+    refuseAction(source, attr);
     const set = bind(el, prop);
-    const off = source.subscribe((v) => set(format(v)));
-    own(ctx, off);
+    own(ctx, source.subscribe((v) => set(format(v))));
     return;
   }
   if (token === "*") {
-    const factory = DW_DIRECTIVES.get(prop);
-    if (!factory)
+    const handler = DW_DIRECTIVES.get(prop);
+    if (!handler)
       throw new Error(`Unknown directive *${prop}`);
-    const updater = factory({
-      ...dwrl,
+    if (alias && !handler.alias)
+      throw new Error(`data-wrapper: *${prop}="${value}": *${prop} does not take "item of list"`);
+    const format = formatter(address.params, handler.params ?? [], attr);
+    const source = resolveValue(ctx, address, value);
+    if (!source)
+      return;
+    refuseAction(source, attr);
+    const updater = handler({
+      ...address,
       ctx,
       el,
       wake: (node, nextCtx) => wake(node, nextCtx, load),
-      cleanup: (off2) => own(ctx, off2)
+      cleanup: (off) => own(ctx, off),
+      block: () => ownerOf(ctx, null),
+      row: (item) => rowOwnerOf(ctx, item, alias)
     });
-    const off = source.subscribe((v) => updater(format(v)));
-    own(ctx, off);
+    own(ctx, source.subscribe((v) => updater(format(v))));
     return;
   }
 };
+var TOKENS = "@$*";
+var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+var LIVE = "_live";
 var wakeNodes = (root) => {
   const nodes = [root];
   const visit = (node) => {
@@ -481,350 +774,36 @@ var wake = (root, ctx, load) => {
       loadChildWrapper(el, ctx, load);
   }
 };
-var reconcile = (container, data, cache, tpl, keyProp, ctx, wakeNode) => {
-  const active = new Set;
-  const fresh = [];
-  let cursor = tpl.nextSibling;
-  for (const item of data) {
-    const id = item[keyProp] ?? JSON.stringify(item);
-    active.add(id);
-    let row = cache.get(id);
-    if (!row) {
-      const node = cloneTemplate(tpl);
-      node.setAttribute("_key", String(id));
-      row = { node, item, subs: {}, unsubs: [] };
-      cache.set(id, row);
-      fresh.push(row);
-    } else {
-      row.item = item;
-      for (const ch in row.subs)
-        publish(row.subs, ch, readPath(item, ch));
-    }
-    if (row.node.parentNode !== container || row.node !== cursor && row.node.nextSibling !== cursor)
-      container.insertBefore(row.node, cursor);
-    cursor = row.node.nextSibling;
-  }
-  for (const [id, row] of cache) {
-    if (active.has(id))
-      continue;
-    unwire(row.unsubs);
-    row.node.remove();
-    cache.delete(id);
-  }
-  for (const row of fresh)
-    wakeNode(row.node, childContext(ctx, row));
+var unwake = (wrapper) => {
+  unwire(wrapper._unsubs);
+  for (const el of wakeNodes(wrapper))
+    el.removeAttribute(LIVE);
 };
-var listDirective = ({ ctx, el, params, wake: wake2, cleanup }) => {
-  const tpl = el;
-  const container = tpl.parentElement;
-  if (!container)
-    return () => {};
-  const wrapper = ctx.wrapper;
-  let cache = wrapper._listCache.get(container);
-  if (!cache) {
-    cache = new Map;
-    wrapper._listCache.set(container, cache);
-  }
-  cleanup(() => {
-    for (const row of cache.values()) {
-      unwire(row.unsubs);
-      row.node.remove();
-    }
-    cache.clear();
-    wrapper._listCache.delete(container);
-  });
-  const keyProp = params.get("key") || "id";
-  return (value) => {
-    const items = Array.isArray(value) ? value : [];
-    if (items.length === 0) {
-      for (const row of cache.values()) {
-        unwire(row.unsubs);
-        row.node.remove();
-      }
-      cache.clear();
-      return;
-    }
-    reconcile(container, items, cache, tpl, keyProp, ctx, wake2);
-  };
-};
-var ifDirective = ({ ctx, el, wake: wake2, cleanup }) => {
-  const tpl = el;
-  const anchor = document.createComment("dw-if");
-  tpl.replaceWith(anchor);
-  let live = null;
-  let liveUnsubs = [];
-  const disposeLive = () => {
-    unwire(liveUnsubs);
-    live?.remove();
-    live = null;
-    liveUnsubs = [];
-  };
-  cleanup(disposeLive);
-  return (value) => {
-    if (value && !live) {
-      live = cloneTemplate(tpl);
-      if (!live)
-        return;
-      liveUnsubs = [];
-      anchor.parentNode.insertBefore(live, anchor);
-      wake2(live, blockContext(ctx, liveUnsubs));
-    } else if (!value && live) {
-      disposeLive();
-    }
-  };
-};
-var isChildNode = (value) => value instanceof Node && ("remove" in value);
-var isNodeList = (value) => Array.isArray(value) && value.every(isChildNode);
-var insertFragment = (anchor, fragment, ctx, wake2, unsubs) => {
-  const nodes = [...fragment.childNodes];
-  anchor.parentNode?.insertBefore(fragment, anchor);
-  const nextCtx = blockContext(ctx, unsubs);
-  for (const node of nodes)
-    if (node instanceof Element)
-      wake2(node, nextCtx);
-  return nodes;
-};
-var srcDirective = ({ ctx, el, wake: wake2, cleanup }) => {
-  const tpl = el;
-  const anchor = document.createComment("dw-src");
-  tpl.replaceWith(anchor);
-  let liveNodes = [];
-  let liveUnsubs = [];
-  const disposeLive = () => {
-    unwire(liveUnsubs);
-    for (const node of liveNodes)
-      node.remove();
-    liveNodes = [];
-    liveUnsubs = [];
-  };
-  cleanup(disposeLive);
-  return (value) => {
-    disposeLive();
-    liveUnsubs = [];
-    if (typeof value === "string") {
-      const src = value.trim();
-      if (src && anchor.parentNode) {
-        const child = document.createElement("data-wrapper");
-        child.setAttribute("src", src);
-        anchor.parentNode.insertBefore(child, anchor);
-        liveNodes = [child];
-        wake2(child, blockContext(ctx, liveUnsubs));
-        return;
-      }
-    }
-    if (isChildNode(value)) {
-      if (value instanceof Element)
-        value.removeAttribute("slot");
-      anchor.parentNode?.insertBefore(value, anchor);
-      liveNodes = [value];
-      if (value instanceof Element)
-        wake2(value, blockContext(ctx, liveUnsubs));
-      return;
-    }
-    if (isNodeList(value) && value.length) {
-      const fragment = document.createDocumentFragment();
-      for (const node of value) {
-        if (node instanceof Element)
-          node.removeAttribute("slot");
-        fragment.append(node);
-      }
-      liveNodes = insertFragment(anchor, fragment, ctx, wake2, liveUnsubs);
-      return;
-    }
-    liveNodes = insertFragment(anchor, tpl.content.cloneNode(true), ctx, wake2, liveUnsubs);
-  };
-};
+var DW_DIRECTIVES = new Registry("directive", /^[a-z][a-z0-9_.-]*$/, "attribute names are lowercase");
 DW_DIRECTIVES.set("list", listDirective);
+DW_DIRECTIVES.set("for", listDirective);
 DW_DIRECTIVES.set("if", ifDirective);
 DW_DIRECTIVES.set("src", srcDirective);
 
 // src/lib/component.ts
-var own2 = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-var firstPathSegment2 = (path) => path.split("/")[0] ?? "";
-var restPath = (path) => {
-  const i = path.indexOf("/");
-  return i === -1 ? "" : path.slice(i + 1);
-};
-
-class ComponentRuntime {
-  static all = new Set;
-  root;
-  module;
-  instance;
-  station = {};
-  outputs = new Map;
-  actions = new Map;
-  flushing = false;
-  pending = false;
-  constructor(root, module, instance) {
-    this.root = root;
-    this.module = module;
-    this.instance = instance;
-    ComponentRuntime.all.add(this);
+class ComponentRuntime extends Scope {
+  constructor(module, instance) {
+    const inInstance = (key) => !!instance && hasOwn(instance, key);
+    super({
+      has: (key) => inInstance(key) || key !== "default" && hasOwn(module, key),
+      get: (key) => inInstance(key) ? instance[key] : module[key]
+    });
   }
-  has(name) {
-    const key = firstPathSegment2(name);
-    return this.hasInstance(key) || key !== "default" && own2(this.module, key);
-  }
-  source(name) {
-    if (!this.has(name))
-      return null;
-    return {
-      read: () => this.read(name),
-      subscribe: (cb) => this.subscribe(name, cb)
-    };
-  }
-  read(name) {
-    return this.reader(name)();
-  }
-  subscribe(name, sub) {
-    let output = this.outputs.get(name);
-    if (!output) {
-      const read = this.reader(name);
-      output = { read, value: read() };
-      this.outputs.set(name, output);
-      if (this.flushing)
-        this.pending = true;
-    }
-    const off = subscribe(this.station, name, sub, output.value);
-    return () => {
-      off();
-      if (this.station[name]?.length === 0) {
-        delete this.station[name];
-        this.outputs.delete(name);
-      }
-    };
-  }
-  flush() {
-    if (this.flushing) {
-      this.pending = true;
-      return;
-    }
-    this.flushing = true;
-    try {
-      do {
-        this.pending = false;
-        for (const [name, output] of [...this.outputs]) {
-          if (this.outputs.get(name) !== output)
-            continue;
-          const value = output.read();
-          if (Object.is(value, output.value))
-            continue;
-          output.value = value;
-          publish(this.station, name, value);
-        }
-      } while (this.pending);
-    } finally {
-      this.flushing = false;
-    }
-  }
-  activateAction(name) {
-    const value = this.exactValue(name);
-    if (typeof value !== "function")
-      return null;
-    let active = this.actions.get(name);
-    if (!active) {
-      const wrapped = action((...args) => {
-        const current = this.exactValue(name);
-        if (typeof current !== "function") {
-          throw new Error(`Component action "${name}" is no longer a function`);
-        }
-        return current(...args);
-      });
-      const handler = (e) => {
-        if (!(e instanceof CustomEvent))
-          return;
-        if (this.root.matches("data-wrapper") && e.target instanceof Element && e.target.closest("data-wrapper") !== this.root)
-          return;
-        wrapped(e);
-      };
-      active = { refs: 0, handler };
-      this.actions.set(name, active);
-      this.root.addEventListener(name, handler);
-    }
-    active.refs += 1;
-    return () => {
-      if (--active.refs > 0)
-        return;
-      this.root.removeEventListener(name, active.handler);
-      this.actions.delete(name);
-    };
-  }
-  destroy() {
-    ComponentRuntime.all.delete(this);
-    this.outputs.clear();
-    for (const [name, a] of this.actions)
-      this.root.removeEventListener(name, a.handler);
-    this.actions.clear();
-    for (const k in this.station)
-      delete this.station[k];
-  }
-  hasInstance(name) {
-    return !!this.instance && own2(this.instance, name);
-  }
-  exactValue(name) {
-    return this.hasInstance(name) ? this.instance[name] : this.module[name];
-  }
-  value(name) {
-    const key = firstPathSegment2(name);
-    const rest = restPath(name);
-    const v = this.exactValue(key);
-    const base = typeof v === "function" ? v() : v;
-    return rest ? readPath(base, rest) : base;
-  }
-  reader(name) {
-    if (!this.has(name)) {
-      throw new Error(`Component binding "${name}" is not exported`);
-    }
-    return () => {
-      return this.value(name);
-    };
-  }
-}
-var flush = () => {
-  for (const r of ComponentRuntime.all)
-    r.flush();
-};
-var _scheduled = false;
-var _scheduleFlush = () => {
-  if (_scheduled)
-    return;
-  _scheduled = true;
-  queueMicrotask(() => {
-    _scheduled = false;
-    flush();
-  });
-};
-var ACTION = Symbol("dw:action");
-function action(input) {
-  if (typeof input === "function") {
-    if (input[ACTION])
-      return input;
-    const wrapped = (...args) => {
-      let result;
-      try {
-        result = input(...args);
-      } finally {
-        _scheduleFlush();
-      }
-      if (result instanceof Promise)
-        result.finally(_scheduleFlush).catch(() => {});
-      return result;
-    };
-    wrapped[ACTION] = true;
-    return wrapped;
-  }
-  if (input && typeof input === "object") {
-    const out = {};
-    for (const k of Object.keys(input))
-      out[k] = action(input[k]);
-    return out;
-  }
-  throw new TypeError("action() expects a function or an object of functions");
 }
 
 // src/lib/element.ts
 var componentModules = new Map;
+var loadVersions = new WeakMap;
+var nextLoadVersion = (wrapper) => {
+  const version = (loadVersions.get(wrapper) ?? 0) + 1;
+  loadVersions.set(wrapper, version);
+  return version;
+};
 var shimPromise;
 var viewSourceOrigin = document.location.origin;
 var isTrustedViewSource = (url) => url.origin === viewSourceOrigin;
@@ -846,7 +825,7 @@ var loadShim = () => {
   const src = config?.dataset.shimSrc;
   if (!src)
     return Promise.reject(new Error("No data-shim-src configured"));
-  shimPromise = new Promise((resolve, reject) => {
+  shimPromise = new Promise((resolve2, reject) => {
     const script = document.createElement("script");
     script.src = src;
     script.async = true;
@@ -855,7 +834,7 @@ var loadShim = () => {
       script.integrity = integrity;
       script.crossOrigin = "anonymous";
     }
-    script.onload = () => global.importShim ? resolve(global.importShim) : reject(new Error(`Module shim ${src} did not expose importShim()`));
+    script.onload = () => global.importShim ? resolve2(global.importShim) : reject(new Error(`Module shim ${src} did not expose importShim()`));
     script.onerror = () => reject(new Error(`Failed to load module shim ${src}`));
     document.head.append(script);
   });
@@ -903,8 +882,6 @@ var importComponent = (script, viewURL) => {
   componentModules.set(name, { viewURL: owner, module });
   return module;
 };
-var isCrossWrapperInputExpression = (raw) => raw.startsWith("//");
-var isReservedInputProtocol = (protocol) => protocol !== "dwrl:";
 var OMIT_INPUT = Symbol("omit-input");
 var parseInputLiteral = (value) => {
   try {
@@ -913,20 +890,21 @@ var parseInputLiteral = (value) => {
     return value;
   }
 };
-var resolveInputAssignment = (expr, ctx) => {
+var inputProp = (name, value, ctx) => {
+  const expr = value === "" ? name : value;
+  const address = pURL(expr);
   if (ctx) {
-    const { path, isRel, parent, host, protocol } = p(expr);
-    if (isReservedInputProtocol(protocol))
+    if (address.scope === "reserved")
       return OMIT_INPUT;
-    const source = resolveSource(ctx, path, isRel, parent, expr, host);
+    const source = resolve(ctx, address);
     if (source)
       return () => source.read();
   }
-  if (isCrossWrapperInputExpression(expr)) {
+  if (address.scope === "wrapper") {
     console.warn(`data-wrapper: unresolved cross-wrapper input "${expr}"`);
     return OMIT_INPUT;
   }
-  return expr;
+  return value === "" ? expr : parseInputLiteral(value);
 };
 var inputProps = (src, url, ctx) => {
   const props = Object.create(null);
@@ -935,14 +913,25 @@ var inputProps = (src, url, ctx) => {
     if (seen.has(name))
       continue;
     seen.add(name);
-    const expr = value === "" ? name : value;
-    const assignment = resolveInputAssignment(expr, ctx);
-    if (assignment === OMIT_INPUT)
-      continue;
-    props[name] = value !== "" && typeof assignment === "string" ? parseInputLiteral(assignment) : assignment;
+    const prop = inputProp(name, value, ctx);
+    if (prop !== OMIT_INPUT)
+      props[name] = prop;
   }
   props.url = src;
   return Object.freeze(props);
+};
+var isCapturableSlotNode = (node) => node.nodeType !== Node.COMMENT_NODE && (node.nodeType !== Node.TEXT_NODE || !!node.textContent?.trim());
+var captureSlots = (wrapper) => {
+  const slots = Object.create(null);
+  for (const node of [...wrapper.childNodes]) {
+    if (!isCapturableSlotNode(node))
+      continue;
+    const key = node instanceof Element ? node.getAttribute("slot") ?? "" : "";
+    (slots[key] ??= []).push(node);
+  }
+  for (const key of Object.keys(slots))
+    Object.freeze(slots[key]);
+  return Object.freeze(slots);
 };
 var isNestedWrapper = (wrapper) => !!wrapper.parentElement?.closest("data-wrapper");
 
@@ -951,7 +940,6 @@ class DataWrapper extends HTMLElement {
   constructor() {
     super();
     this._unsubs = [];
-    this._listCache = new Map;
   }
   connectedCallback() {
     const src = this.getAttribute("src");
@@ -974,6 +962,7 @@ class DataWrapper extends HTMLElement {
       this._disconnectQueued = false;
       if (this.isConnected)
         return;
+      nextLoadVersion(this);
       unwake(this);
       this._component?.destroy();
       this._component = undefined;
@@ -982,8 +971,10 @@ class DataWrapper extends HTMLElement {
   }
 }
 var load = async (wrapper, src, ctx) => {
+  const version = nextLoadVersion(wrapper);
   if (wrapper._loadedSrc === src)
     return;
+  const isCurrent = () => loadVersions.get(wrapper) === version;
   const url = new URL(src, document.baseURI);
   if (!isTrustedViewSource(url)) {
     console.error(`data-wrapper: blocked cross-origin src "${src}"`);
@@ -991,10 +982,14 @@ var load = async (wrapper, src, ctx) => {
   }
   const props = inputProps(src, url, ctx);
   const res = await fetch(url);
+  if (!isCurrent())
+    return;
   if (!res.ok) {
     throw new Error(`Component view ${url.href} failed to load: ${res.status} ${res.statusText}`.trim());
   }
   const html = await res.text();
+  if (!isCurrent())
+    return;
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const scripts = tpl.content.querySelectorAll('script[type="module"][data-module]');
@@ -1009,6 +1004,8 @@ var load = async (wrapper, src, ctx) => {
   if (script) {
     script.remove();
     componentModule = await importComponent(script, url);
+    if (!isCurrent())
+      return;
     const factory = componentModule.default;
     if (factory !== undefined) {
       if (typeof factory !== "function") {
@@ -1040,8 +1037,7 @@ var load = async (wrapper, src, ctx) => {
   wrapper.innerHTML = "";
   wrapper.append(tpl.content);
   wrapper._unsubs = factoryUnsubs;
-  wrapper._listCache = new Map;
-  wrapper._component = componentModule ? new ComponentRuntime(wrapper, componentModule, instance) : undefined;
+  wrapper._component = componentModule ? new ComponentRuntime(componentModule, instance) : undefined;
   wake(wrapper, rootContext(wrapper), load);
   wrapper._loadedSrc = src;
 };
@@ -1051,7 +1047,6 @@ if (typeof customElements !== "undefined" && !customElements.get("data-wrapper")
 export {
   q,
   pURL,
-  p,
   on,
   nearestItem,
   flush,

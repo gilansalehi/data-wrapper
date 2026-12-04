@@ -160,6 +160,9 @@ marks wired ones `_live`, and `wire()`s each token attribute. Nested `src`
 wrappers are loaded by the parent's wake so they get its context for props.
 Disconnect teardown waits a microtask so DOM moves don't destroy the
 component.
+Each load has a per-wrapper version. A newer load or a completed disconnect
+invalidates older fetch/import work, so only the current load can replace the
+wrapper's DOM. A DOM move within the same task keeps the pending load valid.
 
 ---
 

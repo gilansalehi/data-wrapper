@@ -1,0 +1,14 @@
+{
+  "name": "js-framework-benchmark-data-wrapper",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build-prod": "bun build ../../src/lib/index.ts --outfile ./dist/data-wrapper.js --format esm --target browser"
+  },
+  "js-framework-benchmark": {
+    "frameworkVersion": "0.1.0",
+    "frameworkHomeURL": "https://data-wrapper.org/",
+    "repoURL": "https://github.com/gilansalehi/data-wrapper",
+    "language": "JavaScript"
+  }
+}

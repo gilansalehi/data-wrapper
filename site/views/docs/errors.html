@@ -19,6 +19,13 @@
         cause.
     </p>
 
+    <p>
+        If loads overlap on one wrapper, only the latest request can replace
+        its content. Disconnecting the wrapper invalidates pending loads after
+        the DOM-move check; moving it elsewhere in the same task keeps its
+        instance and pending load.
+    </p>
+
     <pre><code data-title="global handlers">window.addEventListener('unhandledrejection', event =&gt; {
     console.error(event.reason);
 });
