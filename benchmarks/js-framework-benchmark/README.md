@@ -1,36 +1,16 @@
 # Keyed js-framework-benchmark adapter
 
-This is a local adapter for [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark). It uses `data-wrapper` bindings for every row and action. It has not been submitted to the upstream results table.
+This adapter uses ordinary data-wrapper `*for`, `$`, and `@` bindings for the [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) table. It passed the upstream keyed identity check and nine CPU workload smoke tests. It has not been submitted to the upstream published results.
 
-Build from this repository:
-
-```sh
-cd benchmarks/js-framework-benchmark
-bun run build-prod
-```
-
-To run the official harness, check out the benchmark separately and link this directory as `frameworks/keyed/data-wrapper`. Install the benchmark's server and driver as its README directs, then run its `rebuild-ci`, `isKeyed`, and benchmark commands for `keyed/data-wrapper`. The symlink keeps the adapter's `../../src/lib/index.ts` build path anchored to this repository. Record the benchmark commit, browser version, hardware, command, and raw result files with any published numbers. Compare only frameworks measured in the same run and environment.
-
-The adapter's `view.html` intentionally uses ordinary `*for`, `$`, and `@` bindings. The persistent `<template>` in `<tbody>` is required by the library's list directive. A local Playwright contract test at `tests/browser/benchmark.pw.ts` verifies the standard row operations before timing.
-
-## Compare with React on the same machine
-
-The upstream `keyed/react-hooks` adapter is React 19.2.0 in the checkout used for the initial data-wrapper measurements (`c821254`). It needs its own dependencies and production build before the driver can run it. Replace `BENCHMARK_CHECKOUT` with your upstream checkout path:
+From the data-wrapper repository root:
 
 ```sh
-cd "$BENCHMARK_CHECKOUT/frameworks/keyed/react-hooks"
-bun install --ignore-scripts
-bun run build-prod
+bun run bench:quick  # three samples per operation
+bun run bench        # upstream default of fifteen samples
 ```
 
-With the upstream server running on port 8767, run the same workloads and iteration count used for data-wrapper and VanillaJS:
+Each command prepares an ignored `.benchmarks/js-framework-benchmark/` checkout on first use, installs the upstream server, driver, and React Hooks adapter dependencies, builds the data-wrapper and React benchmark apps, starts the server, measures data-wrapper, React Hooks, and VanillaJS in the same Chrome session, then updates `site/data/benchmarks.json`. The comparison page reads that checked-in snapshot. Subsequent runs reuse the checkout and dependencies. `bun run bench:setup` prepares everything without measuring.
 
-```sh
-cd "$BENCHMARK_CHECKOUT/webdriver-ts"
-PORT=8767 bun dist/benchmarkRunner.js \
-  --framework keyed/data-wrapper-bench keyed/react-hooks keyed/vanillajs \
-  --benchmark 01_run1k 03_update10th1k_x16 04_select1k 05_swap1k 07_create10k \
-  --runner playwright --headless --count 3
-```
+React and its build tools are dependencies of the upstream `react-hooks` benchmark adapter. The benchmark checkout and its dependencies are development-only and excluded from this repository and the published library bundle. Running `bun i` at the data-wrapper root installs this repository's dependencies; `bun run bench` prepares the separate upstream ones when needed.
 
-The result JSON files land in `webdriver-ts/results/`. Three iterations are a quick comparison; use the upstream default of 15 for numbers intended for the public site. The upstream server and driver dependencies were installed in the temporary checkout during the first local run, and `data-wrapper-bench` is a copy of this adapter with its built bundle.
+Raw upstream results remain in `.benchmarks/js-framework-benchmark/webdriver-ts/results/`. The site JSON retains the median and individual samples for five CPU operations. The importer rejects partial or mismatched runs. Set `BENCHMARK_CHECKOUT` to an existing upstream checkout if you want to reuse it, and `BENCH_BROWSER` to override the automatically read Chrome version. Compare results only when frameworks were measured on the same machine, browser, and runner settings.

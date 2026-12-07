@@ -402,6 +402,10 @@ moving it elsewhere in the same task preserves its instance and pending load.
 For performance work, `bun run bench:local` runs a browser trend check against
 the keyed table adapter in `benchmarks/js-framework-benchmark/`. Its results
 are local diagnostics, not official cross-framework rankings.
+`bun run bench:quick` or `bun run bench` runs the upstream keyed harness against
+data-wrapper, React Hooks, and VanillaJS together, then refreshes the local
+comparison snapshot at `site/data/benchmarks.json`. The first run prepares its
+ignored development checkout automatically.
 
 There is no SSR or hydration path. data-wrapper is client-rendered.
 

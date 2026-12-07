@@ -69,6 +69,9 @@ node/npm/npx.
 - `bun run site:check` — static deploy check over `site/`.
 - `bun run report` — build + sync + write bundle sizes into
   `site/views/info/size.html`.
+- `bun run bench:quick` — run the upstream keyed benchmark with three samples
+  each for data-wrapper, React Hooks, and VanillaJS; import the site JSON.
+- `bun run bench` — the same comparison with the upstream default sample count.
 
 ## Testing
 

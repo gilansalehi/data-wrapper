@@ -1,0 +1,115 @@
+<script type="module" data-module="@compare/benchmarks">
+    import { flush } from 'data-wrapper';
+
+    export default ({ cleanup }) => {
+        let active = true;
+        let rows = [];
+        let provenance = 'Loading benchmark results…';
+        let runNote = '';
+        let status = '';
+        cleanup(() => { active = false; });
+
+        const format = value => value == null ? 'Pending run' :
+            new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+                .format(value.medianMs);
+
+        fetch('/data/benchmarks.json')
+            .then(response => {
+                if (!response.ok) throw new Error(`Result file: ${response.status}`);
+                return response.json();
+            })
+            .then(report => {
+                if (!active) return;
+                rows = report.rows.map(row => ({
+                    id: row.id,
+                    label: row.label,
+                    dataWrapper: format(row.values.dataWrapper),
+                    react: format(row.values.react),
+                    vanilla: format(row.values.vanilla),
+                }));
+                provenance = `${report.browser} · harness ${report.harnessCommit} · ${report.recordedAt.replace('T', ' ').slice(0, 16)} UTC`;
+                runNote = `${report.iterations} measured iterations for most operations; the benchmark runs additional selections.`
+                    + (report.frameworks.find(framework => framework.key === 'react')?.present
+                        ? '' : ' React appears once its local run is imported.');
+                flush();
+            })
+            .catch(error => {
+                if (!active) return;
+                provenance = '';
+                status = `Benchmark results unavailable: ${error.message}`;
+                flush();
+            });
+
+        return {
+            get rows() { return rows; },
+            get provenance() { return provenance; },
+            get runNote() { return runNote; },
+            get status() { return status; },
+        };
+    };
+</script>
+
+<section class="doc-section" id="benchmarks">
+    <h2>Measured table operations</h2>
+    <p>
+        Median total duration in milliseconds; lower is faster. These are local,
+        preliminary runs of the keyed
+        <a href="https://github.com/krausest/js-framework-benchmark" rel="noopener">js-framework-benchmark</a>
+        workloads, measured in the same Chrome session. They are separate from
+        the editorial grades above and are not an official published ranking.
+    </p>
+    <p class="bench-provenance" $text="provenance"></p>
+    <p class="bench-error" $text="status" role="status"></p>
+
+    <div class="bench-scroll">
+        <table class="bench-table">
+            <thead>
+                <tr>
+                    <th scope="col">Operation</th>
+                    <th scope="col">data-wrapper</th>
+                    <th scope="col">React Hooks</th>
+                    <th scope="col">VanillaJS</th>
+                </tr>
+            </thead>
+            <tbody>
+                <template *for="row of rows">
+                    <tr>
+                        <th scope="row" $text="row/label"></th>
+                        <td class="bench-self" $text="row/dataWrapper"></td>
+                        <td $text="row/react"></td>
+                        <td $text="row/vanilla"></td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+    <p class="bench-note">
+        <span $text="runNote"></span>
+        <a href="/data/benchmarks.json">Inspect the result data</a>, including
+        the raw samples.
+    </p>
+</section>
+
+<style>
+    @scope (#benchmarks) {
+        .bench-provenance, .bench-note {
+            color: var(--muted);
+            font-size: .83rem;
+        }
+        .bench-provenance { font-family: var(--mono); }
+        .bench-error { color: var(--err); }
+        .bench-error:empty { display: none; }
+        .bench-scroll { overflow-x: auto; }
+        .bench-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+        .bench-table th, .bench-table td {
+            padding: .55rem .7rem;
+            border-bottom: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+            text-align: right;
+            white-space: nowrap;
+        }
+        .bench-table th:first-child { text-align: left; }
+        .bench-table thead th { font-size: .73rem; color: var(--muted); }
+        .bench-table td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+        .bench-self { background: color-mix(in srgb, var(--link) 7%, transparent); }
+    }
+</style>
