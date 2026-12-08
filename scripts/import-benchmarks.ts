@@ -9,10 +9,14 @@ const resultsDir = path.resolve(process.argv[2] || path.join(benchmarkCheckout, 
 
 const operations = [
     ['01_run1k', 'Create 1,000 rows'],
+    ['02_replace1k', 'Replace 1,000 rows'],
     ['03_update10th1k_x16', 'Update every 10th row'],
     ['04_select1k', 'Select a row'],
     ['05_swap1k', 'Swap two rows'],
+    ['06_remove-one-1k', 'Remove one row'],
     ['07_create10k', 'Create 10,000 rows'],
+    ['08_create1k-after1k_x2', 'Append 1,000 rows'],
+    ['09_clear1k_x8', 'Clear 1,000 rows'],
 ] as const;
 
 const frameworks = [

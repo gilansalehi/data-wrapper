@@ -1,4 +1,74 @@
-# Post-Alpha Roadmap
+# Roadmap
+
+## Performance and the field guide
+
+Develop data-wrapper apps without a build step. Add an optional release tool that
+turns the documentation site into an installable, offline-capable field guide,
+then make the same tool useful for other data-wrapper apps. Keep the runtime
+small and use measurements to decide which optimizations belong in it.
+
+### 1. Establish a performance baseline
+
+- Keep the nine keyed js-framework-benchmark CPU operations in `bun run bench`
+  and `bun run bench:quick`, comparing data-wrapper, React Hooks, and VanillaJS.
+  Preserve the latest report and raw samples on the Comparison page. Record the
+  browser, harness version, and sample count; local results are not an official
+  ranking. Use quick runs to explore and full runs to confirm changes.
+- Add focused diagnostics for DOM moves, removals, and writes for list actions.
+  Keep instrumentation out of timed benchmark runs. Measure remove, append,
+  replace, adjacent and distant swaps, and sizes from 100 to 10,000 rows.
+- Profile row creation and measure action latency as unrelated live bindings are
+  added. Measure repeated create/clear memory use, first load, and nested view
+  loading. Document hardware, browser, workload, and variability with results.
+- Use correctness and scaling tests as regression gates; treat timing thresholds
+  as environment-sensitive until repeatability is established. Keep performance
+  runs separate from the fast correctness suite.
+
+### 2. Improve measured bottlenecks
+
+- Start with `*list`: confirm the removal move count, then dispose absent rows
+  before positioning survivors if the test supports it. Preserve keyed node
+  identity, ordering, cleanup, and in-place mutation behavior.
+- Measure redundant retained-row refreshes on append and replacement before
+  changing them. Preserve computed values and direct mutations; reference
+  equality alone does not establish that a row's bindings are unchanged.
+- Use creation profiles to select small improvements. Reconsider the global
+  binding scan only if scaling measurements justify the complexity of scoped
+  updates or dependency tracking. Compare full benchmark runs before and after.
+
+### 3. Release tool and field guide proof of concept
+
+- Define a small app configuration for the app name, icons, start URL, scope,
+  deployment base path, app version, and offline asset selection. Keep the app
+  version independent of the data-wrapper package version. Decide the tool's
+  eventual package shape after the site proves the interface.
+- Build from `site/` into a separate release directory. Generate a manifest,
+  service worker, and registration, with versioned cache contents. Include the
+  runtime, HTML pages and fetched views, scripts, styles, fonts, icons, and
+  chosen local data needed for the field guide. Report missing or excluded
+  assets and support deployment below the origin root.
+- Define cache updates and rollback behavior: do not strand an open page with
+  mixed versions; remove only caches owned by this app; keep an old working
+  release if the new one fails to install. Treat dynamic API data and writes
+  separately from the static app shell, with an explicit offline fallback.
+- Verify installation requirements and browser differences, then test an initial
+  online visit, offline reload and navigation, fetched views, release upgrade,
+  failed upgrade, and a non-root deployment. Service workers require a secure
+  context or localhost. Test the generated output as well as the development
+  site.
+- Dogfood on the public site as a self-contained field guide. Confirm that
+  normal browser visits remain useful, and document exactly what works offline.
+  Keep deployment and publishing as separate release actions.
+
+### 4. Generalize from the proof of concept
+
+- Extract app-specific assumptions from the tool, document configuration and
+  versioning, and try it on a second data-wrapper app. Decide whether it is a
+  script or companion package based on that experience.
+- Add optional release optimizations only when startup or runtime measurements
+  show a benefit. Maintain the no-build development path.
+
+## Post-alpha follow-ups
 
 Fast-follows after the alpha release. These are not required before publishing
 the first npm package, but they are the next places to invest once the package

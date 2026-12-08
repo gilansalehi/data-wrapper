@@ -8,7 +8,17 @@ const checkout = path.resolve(process.env.BENCHMARK_CHECKOUT || path.join(root, 
 const adapter = path.join(root, 'benchmarks/js-framework-benchmark');
 const quick = process.argv.includes('--quick');
 const setupOnly = process.argv.includes('--setup-only');
-const operations = ['01_run1k', '03_update10th1k_x16', '04_select1k', '05_swap1k', '07_create10k'];
+const operations = [
+    '01_run1k',
+    '02_replace1k',
+    '03_update10th1k_x16',
+    '04_select1k',
+    '05_swap1k',
+    '06_remove-one-1k',
+    '07_create10k',
+    '08_create1k-after1k_x2',
+    '09_clear1k_x8',
+];
 
 const exists = async (file: string) => {
     try { await stat(file); return true; }
