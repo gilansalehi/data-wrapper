@@ -9,20 +9,43 @@ small and use measurements to decide which optimizations belong in it.
 
 ### 1. Establish a performance baseline
 
-- Keep the nine keyed js-framework-benchmark CPU operations in `bun run bench`
-  and `bun run bench:quick`, comparing data-wrapper, React Hooks, and VanillaJS.
-  Preserve the latest report and raw samples on the Comparison page. Record the
-  browser, harness version, and sample count; local results are not an official
-  ranking. Use quick runs to explore and full runs to confirm changes.
-- Add focused diagnostics for DOM moves, removals, and writes for list actions.
-  Keep instrumentation out of timed benchmark runs. Measure remove, append,
-  replace, adjacent and distant swaps, and sizes from 100 to 10,000 rows.
-- Profile row creation and measure action latency as unrelated live bindings are
-  added. Measure repeated create/clear memory use, first load, and nested view
-  loading. Document hardware, browser, workload, and variability with results.
-- Use correctness and scaling tests as regression gates; treat timing thresholds
-  as environment-sensitive until repeatability is established. Keep performance
-  runs separate from the fast correctness suite.
+**1a. Validate list diagnostics — complete.** Run `bun run bench:diagnose`, review the
+operation counts and resulting row order for remove, append, replace, and both
+swap patterns at 100, 1,000, and 10,000 rows. Correct the diagnostic if needed.
+Its mutation records are not a direct count of property writes; add a reliable
+write count only if it helps answer a specific question. Keep instrumentation
+out of timed runs. Done when the browser run succeeds and its findings are
+recorded.
+
+**1b. Preserve the comparison baseline — complete.** Verify all nine keyed CPU operations
+for data-wrapper, React Hooks, and VanillaJS in `bun run bench:quick` and
+`bun run bench`. Keep latest medians, samples, browser, harness version, and
+sample counts available on the Comparison page; label results as local, not an
+official ranking. Done when a full run and its provenance can be inspected.
+
+**1c. Profile row creation.** Capture a browser profile for 1,000 and 10,000
+rows and identify the measured cost of cloning, binding setup, insertion, and
+browser rendering where the profile permits. Record unknowns as well as the
+leading costs. Done when the evidence points to the next useful experiment.
+
+**1d. Measure unrelated binding scaling.** Create a reproducible workload that
+changes one component while varying the number of unrelated live bindings.
+Record action latency and samples at several sizes, with browser and hardware
+details. Done when we can see how global flush cost grows.
+
+**1e. Measure memory and cleanup.** Exercise repeated create, update, and clear
+cycles and compare retained memory after cleanup. Record collection and browser
+limitations. Done when the procedure and results can reveal sustained growth.
+
+**1f. Measure site startup and nested view loading.** Capture first load and a
+repeat visit, including network requests and timing for the field guide's nested
+views. Document browser, machine, cache state, and network conditions. Done when
+we have a reproducible baseline for the future PWA release.
+
+**1g. Establish regression checks.** Add focused correctness and scaling checks
+where the earlier measurements justify them. Keep performance runs separate
+from the fast correctness suite, and avoid machine-sensitive timing gates until
+their variability is understood. Summarize the baseline and priorities.
 
 ### 2. Improve measured bottlenecks
 

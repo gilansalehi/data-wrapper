@@ -14,3 +14,33 @@ Each command prepares an ignored `.benchmarks/js-framework-benchmark/` checkout 
 React and its build tools are dependencies of the upstream `react-hooks` benchmark adapter. The benchmark checkout and its dependencies are development-only and excluded from this repository and the published library bundle. Running `bun i` at the data-wrapper root installs this repository's dependencies; `bun run bench` prepares the separate upstream ones when needed.
 
 Raw upstream results remain in `.benchmarks/js-framework-benchmark/webdriver-ts/results/`. The site JSON retains the median and individual samples for all nine CPU operations. The importer rejects partial or mismatched runs. Set `BENCHMARK_CHECKOUT` to an existing upstream checkout if you want to reuse it, and `BENCH_BROWSER` to override the automatically read Chrome version. Compare results only when frameworks were measured on the same machine, browser, and runner settings.
+
+## List diagnostics
+
+Run `bun run bench:diagnose` to count row insertions, moves, removals, and DOM
+mutation records for remove, append, replace, and adjacent and distant swaps at
+100, 1,000, and 10,000 rows. The script checks the resulting order and saves
+`benchmarks/results/list-diagnostics.json`, including browser and machine details.
+It instruments the DOM and does not measure time or compare frameworks. Mutation
+records include DOM changes beyond property writes and are not a count of writes.
+The append case adds 100 rows; other cases begin with the stated row count.
+
+The 2026-12-08 diagnostic run on Apple M1 / Chromium 147 confirmed that
+removing the fourth row moved 96, 996, and 9,996 surviving rows at sizes
+100, 1,000, and 10,000 respectively. Distant swaps moved 97, 997, and 9,997
+rows; adjacent swaps moved one. Appending inserted 100 rows without moving
+existing rows; replacement inserted and removed the expected number of rows.
+These are instrumented operation counts, not timing measurements.
+
+## Row creation CPU profiles
+
+Run `bun run bench:profile` to capture separate Chromium CPU profiles for creating
+1,000 and 10,000 rows. It writes `creation-1000.cpuprofile` and
+`creation-10000.cpuprofile` under `benchmarks/results/`, alongside JSON summaries
+with browser and machine information and the most frequently sampled functions.
+Open the CPU profiles in Chrome DevTools' Performance panel to inspect call stacks;
+the generated bundle contains inline source maps. The summaries show sampled
+self time, including browser or idle samples, rather than full call-tree costs.
+Sampling and automation add overhead; these profiles are for locating work, not
+comparing benchmark timings. CPU profiles do not break down layout and paint;
+use a Performance recording with rendering events for those costs.

@@ -28,12 +28,16 @@ test('comparison benchmark table reads the checked-in result JSON', async ({ pag
         });
     });
     await page.goto('/');
-    const cells = page.locator('#benchmarks tbody tr').first().locator('td');
-    const first = report.rows[0].values;
     const shown = (value: { medianMs: number } | null) => value == null ? 'Pending run'
         : new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value.medianMs);
-    await expect(cells.nth(0)).toHaveText(shown(first.dataWrapper));
-    await expect(cells.nth(1)).toHaveText(shown(first.react));
-    await expect(cells.nth(2)).toHaveText(shown(first.vanilla));
+    const rows = page.locator('#benchmarks tbody tr');
+    await expect(rows).toHaveCount(report.rows.length);
+    for (const [i, row] of report.rows.entries()) {
+        await expect(rows.nth(i).locator('th')).toHaveText(row.label);
+        const cells = rows.nth(i).locator('td');
+        await expect(cells.nth(0)).toHaveText(shown(row.values.dataWrapper));
+        await expect(cells.nth(1)).toHaveText(shown(row.values.react));
+        await expect(cells.nth(2)).toHaveText(shown(row.values.vanilla));
+    }
     await expect(page.locator('.bench-provenance')).toContainText(report.harnessCommit);
 });
