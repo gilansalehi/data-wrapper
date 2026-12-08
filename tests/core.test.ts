@@ -234,6 +234,29 @@ test('*list removes an early row without moving surviving rows', () => {
     }
 });
 
+test('*list swaps distant keyed rows with two moves and preserves their nodes', () => {
+    let items = Array.from({ length: 20 }, (_, id) => ({ id, label: String(id) }));
+    const el = wrapperWithRuntime({ get items() { return items; } });
+    const li = document.createElement('li');
+    li.setAttribute('$text', './label');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'items', li));
+    el.append(ul);
+    wake(el, rootContext(el));
+    const expected = [...ul.querySelectorAll('li')];
+    [expected[1], expected[18]] = [expected[18], expected[1]];
+    const inserts = spyOn(ul, 'insertBefore');
+    try {
+        items = [...items];
+        [items[1], items[18]] = [items[18], items[1]];
+        flush();
+        expect([...ul.querySelectorAll('li')]).toEqual(expected);
+        expect(inserts).toHaveBeenCalledTimes(2);
+    } finally {
+        inserts.mockRestore();
+    }
+});
+
 test('sibling *list templates in one container keep their own rows', () => {
     let fruits = [{ id: 'f1', label: 'apple' }];
     let veg    = [{ id: 'v1', label: 'kale' }];

@@ -103,6 +103,7 @@ var listDirective = ({ el, params, row, wake }) => {
     return () => {};
   const rows = new Map;
   const keyProp = params.get("key") || "id";
+  let previousKeys = [];
   return (value) => {
     const items = Array.isArray(value) ? value : [];
     const keyed = items.map((item) => ({ item, id: item[keyProp] ?? JSON.stringify(item) }));
@@ -113,6 +114,29 @@ var listDirective = ({ el, params, row, wake }) => {
         continue;
       r.owner.dispose();
       rows.delete(id);
+    }
+    if (keyed.length === previousKeys.length && active.size === keyed.length) {
+      let first = -1, second = -1, differences = 0;
+      for (let i = 0;i < keyed.length; i++) {
+        if (Object.is(keyed[i].id, previousKeys[i]))
+          continue;
+        if (++differences === 1)
+          first = i;
+        else if (differences === 2)
+          second = i;
+        else
+          break;
+      }
+      if (differences === 2 && Object.is(keyed[first].id, previousKeys[second]) && Object.is(keyed[second].id, previousKeys[first])) {
+        const a = rows.get(previousKeys[first])?.node;
+        const b = rows.get(previousKeys[second])?.node;
+        if (a?.parentNode === container && b?.parentNode === container) {
+          const afterB = b.nextSibling;
+          container.insertBefore(b, a);
+          if (a.nextSibling !== afterB)
+            container.insertBefore(a, afterB);
+        }
+      }
     }
     let cursor = tpl.nextSibling;
     for (const { item, id } of keyed) {
@@ -133,6 +157,7 @@ var listDirective = ({ el, params, row, wake }) => {
     }
     for (const r of fresh)
       wake(r.node, r.owner.ctx);
+    previousKeys = keyed.map(({ id }) => id);
   };
 };
 listDirective.params = ["key"];

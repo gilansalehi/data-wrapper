@@ -36,6 +36,7 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
 
     const rows    = new Map<unknown, ListRow>();
     const keyProp = params.get('key') || 'id';
+    let previousKeys: unknown[] = [];
 
     return value => {
         const items  = (Array.isArray(value) ? value : []) as Item[];
@@ -49,6 +50,28 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
             if (active.has(id)) continue;
             r.owner.dispose();
             rows.delete(id);
+        }
+
+        // A direct exchange of two existing keys only needs two DOM moves.
+        // All other changes continue through the normal reconciliation below.
+        if (keyed.length === previousKeys.length && active.size === keyed.length) {
+            let first = -1, second = -1, differences = 0;
+            for (let i = 0; i < keyed.length; i++) {
+                if (Object.is(keyed[i].id, previousKeys[i])) continue;
+                if (++differences === 1) first = i;
+                else if (differences === 2) second = i;
+                else break;
+            }
+            if (differences === 2 && Object.is(keyed[first].id, previousKeys[second])
+                && Object.is(keyed[second].id, previousKeys[first])) {
+                const a = rows.get(previousKeys[first])?.node;
+                const b = rows.get(previousKeys[second])?.node;
+                if (a?.parentNode === container && b?.parentNode === container) {
+                    const afterB = b.nextSibling;
+                    container.insertBefore(b, a);
+                    if (a.nextSibling !== afterB) container.insertBefore(a, afterB);
+                }
+            }
         }
 
         let cursor: ChildNode | null = tpl.nextSibling;
@@ -71,6 +94,7 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
         }
 
         for (const r of fresh) wake(r.node, r.owner.ctx);
+        previousKeys = keyed.map(({ id }) => id);
     };
 };
 listDirective.params = ['key'];
