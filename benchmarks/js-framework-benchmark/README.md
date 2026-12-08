@@ -65,3 +65,21 @@ dispatch and the scheduled flush; it ends before paint, and timer resolution,
 garbage collection, and page size can affect it. This synthetic workload
 isolates unrelated row bindings, not separate component instances, and is not
 a cross-framework comparison. Run more than once to assess variability.
+
+The 2026-12-08 run on Apple M1 / Chromium 147 measured median action and flush
+times of approximately 0, 0.1, 0.3, 1.65, and 2.7 ms at 0, 100, 1,000,
+5,000, and 10,000 unrelated row bindings respectively. The 10,000-binding
+95th percentile was 3.1 ms. These results omit rendering and use simple row
+bindings; one run does not establish variability across machines or workloads.
+
+## Memory and cleanup
+
+Run `bun run bench:memory` to record the baseline and 12 cycles of creating
+1,000 rows, updating every tenth, and clearing the table. After each clear the
+script asks Chromium to collect garbage and records JavaScript heap usage and
+DOM node, document, and event listener counts. Results are printed and saved to
+`benchmarks/results/memory.json`, with browser and machine information.
+Heap usage does not include all browser memory; forced collection and browser
+caches make small differences normal. Look for a sustained trend over cycles,
+and repeat the run before treating growth as evidence of a leak. These local
+diagnostics do not compare frameworks.

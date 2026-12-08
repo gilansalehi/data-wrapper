@@ -105,12 +105,17 @@ var listDirective = ({ el, params, row, wake }) => {
   const keyProp = params.get("key") || "id";
   return (value) => {
     const items = Array.isArray(value) ? value : [];
-    const active = new Set;
+    const keyed = items.map((item) => ({ item, id: item[keyProp] ?? JSON.stringify(item) }));
+    const active = new Set(keyed.map(({ id }) => id));
     const fresh = [];
+    for (const [id, r] of rows) {
+      if (active.has(id))
+        continue;
+      r.owner.dispose();
+      rows.delete(id);
+    }
     let cursor = tpl.nextSibling;
-    for (const item of items) {
-      const id = item[keyProp] ?? JSON.stringify(item);
-      active.add(id);
+    for (const { item, id } of keyed) {
       let r = rows.get(id);
       if (!r) {
         const node = firstElement(tpl);
@@ -125,12 +130,6 @@ var listDirective = ({ el, params, row, wake }) => {
       if (r.node.parentNode !== container || r.node !== cursor && r.node.nextSibling !== cursor)
         container.insertBefore(r.node, cursor);
       cursor = r.node.nextSibling;
-    }
-    for (const [id, r] of rows) {
-      if (active.has(id))
-        continue;
-      r.owner.dispose();
-      rows.delete(id);
     }
     for (const r of fresh)
       wake(r.node, r.owner.ctx);

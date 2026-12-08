@@ -39,13 +39,20 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
 
     return value => {
         const items  = (Array.isArray(value) ? value : []) as Item[];
-        const active = new Set<unknown>();
+        const keyed = items.map(item => ({ item, id: item[keyProp] ?? JSON.stringify(item) }));
+        const active = new Set<unknown>(keyed.map(({ id }) => id));
         const fresh: ListRow[] = [];
-        let cursor: ChildNode | null = tpl.nextSibling;
 
-        for (const item of items) {
-            const id = item[keyProp] ?? JSON.stringify(item);
-            active.add(id);
+        // Remove dropped rows before positioning survivors so a deleted row
+        // cannot force every following row to move around it.
+        for (const [id, r] of rows) {
+            if (active.has(id)) continue;
+            r.owner.dispose();
+            rows.delete(id);
+        }
+
+        let cursor: ChildNode | null = tpl.nextSibling;
+        for (const { item, id } of keyed) {
 
             let r = rows.get(id);
             if (!r) {
@@ -61,12 +68,6 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
             if (r.node.parentNode !== container || (r.node !== cursor && r.node.nextSibling !== cursor))
                 container.insertBefore(r.node, cursor);
             cursor = r.node.nextSibling;
-        }
-
-        for (const [id, r] of rows) {
-            if (active.has(id)) continue;
-            r.owner.dispose();
-            rows.delete(id);
         }
 
         for (const r of fresh) wake(r.node, r.owner.ctx);

@@ -213,6 +213,27 @@ test('*list renders, reorders, and removes rows from a compact template', () => 
     expect(rowText(el)).toEqual(['C', 'A']);
 });
 
+test('*list removes an early row without moving surviving rows', () => {
+    let items = Array.from({ length: 20 }, (_, id) => ({ id, label: String(id) }));
+    const el = wrapperWithRuntime({ get items() { return items; } });
+    const li = document.createElement('li');
+    li.setAttribute('$text', './label');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'items', li));
+    el.append(ul);
+    wake(el, rootContext(el));
+    const original = [...ul.querySelectorAll('li')];
+    const inserts = spyOn(ul, 'insertBefore');
+    try {
+        items = items.filter(item => item.id !== 2);
+        flush();
+        expect([...ul.querySelectorAll('li')]).toEqual(original.filter((_, i) => i !== 2));
+        expect(inserts).not.toHaveBeenCalled();
+    } finally {
+        inserts.mockRestore();
+    }
+});
+
 test('sibling *list templates in one container keep their own rows', () => {
     let fruits = [{ id: 'f1', label: 'apple' }];
     let veg    = [{ id: 'v1', label: 'kale' }];

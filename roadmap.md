@@ -28,7 +28,7 @@ rows and identify the measured cost of cloning, binding setup, insertion, and
 browser rendering where the profile permits. Record unknowns as well as the
 leading costs. Done when the evidence points to the next useful experiment.
 
-**1d. Measure unrelated binding scaling.** Create a reproducible workload that
+**1d. Measure unrelated binding scaling — initial run complete.** Create a reproducible workload that
 changes one component while varying the number of unrelated live bindings.
 Record action latency and samples at several sizes, with browser and hardware
 details. Done when we can see how global flush cost grows.
