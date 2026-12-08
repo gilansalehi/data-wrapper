@@ -44,3 +44,24 @@ self time, including browser or idle samples, rather than full call-tree costs.
 Sampling and automation add overhead; these profiles are for locating work, not
 comparing benchmark timings. CPU profiles do not break down layout and paint;
 use a Performance recording with rendering events for those costs.
+
+On 2026-12-08, profiles captured on an Apple M1 with Chromium 147 showed row
+binding setup (`wake`, including its callees) frequently in sampled stacks:
+222 of 927 samples for 1,000 rows and 1,886 of 4,858 for 10,000 rows. The
+10,000-row profile included `pURL` in 479 stacks, the DOM walk `visit` in 333,
+and `cloneNode` in 97. These counts overlap, include automation and idle time,
+and do not measure elapsed time or all native work. A large number of samples
+were attributed only to `(program)`. The profile supports investigating binding
+parsing and walking; it cannot rule out cloning or quantify rendering costs.
+
+## Global flush scaling
+
+Run `bun run bench:flush` to measure a counter action while increasing the
+number of unchanged bindings in separate row scopes from 0 to 10,000. Each size
+uses a fresh page, 30 warmups, and 50 measurements. The script checks that the
+counter changes and saves all samples, median, p95, browser, machine, and Git
+revision to `benchmarks/results/flush-scaling.json`. The timing includes event
+dispatch and the scheduled flush; it ends before paint, and timer resolution,
+garbage collection, and page size can affect it. This synthetic workload
+isolates unrelated row bindings, not separate component instances, and is not
+a cross-framework comparison. Run more than once to assess variability.

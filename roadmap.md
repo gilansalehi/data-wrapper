@@ -23,7 +23,7 @@ for data-wrapper, React Hooks, and VanillaJS in `bun run bench:quick` and
 sample counts available on the Comparison page; label results as local, not an
 official ranking. Done when a full run and its provenance can be inspected.
 
-**1c. Profile row creation.** Capture a browser profile for 1,000 and 10,000
+**1c. Profile row creation — complete.** Capture a browser profile for 1,000 and 10,000
 rows and identify the measured cost of cloning, binding setup, insertion, and
 browser rendering where the profile permits. Record unknowns as well as the
 leading costs. Done when the evidence points to the next useful experiment.

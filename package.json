@@ -28,6 +28,7 @@
     "bench:local": "bun run build && bun benchmarks/local.ts",
     "bench:diagnose": "bun run build && bun benchmarks/list-diagnostics.ts",
     "bench:profile": "bun build ./src/lib/index.ts --outfile ./benchmarks/results/profile-data-wrapper.js --format esm --target browser --sourcemap=inline && bun benchmarks/profile-creation.ts",
+    "bench:flush": "bun run build && bun benchmarks/flush-scaling.ts",
     "bench": "bun benchmarks/run-official.ts",
     "bench:quick": "bun benchmarks/run-official.ts --quick",
     "bench:setup": "bun benchmarks/run-official.ts --setup-only",
