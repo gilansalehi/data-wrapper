@@ -38,8 +38,23 @@ test('keyed benchmark adapter performs the standard row operations', async ({ pa
     await expect(rows.nth(1)).toHaveClass(/danger/);
     await expect(page.locator('tbody tr.danger')).toHaveCount(1);
 
-    await rows.nth(1).locator('td:nth-child(3) span').click();
+    const mutations = await page.evaluate(async () => {
+        const tbody = document.querySelector('tbody')!;
+        const records: MutationRecord[] = [];
+        const observer = new MutationObserver(batch => records.push(...batch));
+        observer.observe(tbody, { childList: true });
+        try {
+            tbody.querySelector<HTMLElement>('tr:nth-of-type(2) td:nth-child(3) span')!.click();
+            await Promise.resolve();
+            records.push(...observer.takeRecords());
+            return {
+                added: records.reduce((n, record) => n + record.addedNodes.length, 0),
+                removed: records.reduce((n, record) => n + record.removedNodes.length, 0),
+            };
+        } finally { observer.disconnect(); }
+    });
     await expect(rows).toHaveCount(999);
+    expect(mutations).toEqual({ added: 0, removed: 1 });
 
     await page.locator('#add').click();
     await expect(rows).toHaveCount(1999);

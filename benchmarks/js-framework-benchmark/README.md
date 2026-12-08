@@ -7,7 +7,16 @@ From the data-wrapper repository root:
 ```sh
 bun run bench:quick  # three samples per operation
 bun run bench        # upstream default of fifteen samples
+bun run bench:all    # full comparison and all local diagnostics, sequentially
 ```
+
+`bench:all` runs the full comparison first, followed by the local trend check,
+list diagnostics, creation profiles, flush scaling, memory, and site startup.
+It stops if a command fails. The comparison updates `site/data/benchmarks.json`;
+the local diagnostics overwrite their latest files in ignored
+`benchmarks/results/`, and the local trend check prints its results. Site startup
+measures the checked-in `site/dist/` bundle; run `bun run build` and
+`bun run site:sync` first if it needs to reflect current library source.
 
 Each command prepares an ignored `.benchmarks/js-framework-benchmark/` checkout on first use, installs the upstream server, driver, and React Hooks adapter dependencies, builds the data-wrapper and React benchmark apps, starts the server, measures data-wrapper, React Hooks, and VanillaJS in the same Chrome session, then updates `site/data/benchmarks.json`. The comparison page reads that checked-in snapshot. Subsequent runs reuse the checkout and dependencies. `bun run bench:setup` prepares everything without measuring.
 
@@ -31,6 +40,10 @@ removing the fourth row moved 96, 996, and 9,996 surviving rows at sizes
 rows; adjacent swaps moved one. Appending inserted 100 rows without moving
 existing rows; replacement inserted and removed the expected number of rows.
 These are instrumented operation counts, not timing measurements.
+
+After the removal change, the diagnostic reported zero survivor moves and one
+removal at each size. The browser benchmark adapter test checks that property
+without a timing threshold. Distant swaps still moved 97, 997, and 9,997 rows.
 
 ## Row creation CPU profiles
 
@@ -83,3 +96,28 @@ Heap usage does not include all browser memory; forced collection and browser
 caches make small differences normal. Look for a sustained trend over cycles,
 and repeat the run before treating growth as evidence of a leak. These local
 diagnostics do not compare frameworks.
+
+The 2026-12-08 run on Apple M1 / Chromium 147 showed heap usage rising from
+1,317,356 bytes before the first cycle to 2,187,956 after it, then remaining
+between 2,232,536 and 2,272,936 bytes over cycles 2–12. DOM nodes and event
+listeners stabilized at 139 and 32 after the first cycle. This single run does
+not prove the absence of leaks or explain the initial increase.
+
+## Site startup
+
+Run `bun run bench:startup` to start the local site server and record a first
+and repeat visit to the documentation page. Results are saved to
+`benchmarks/results/site-startup.json` with navigation timings, observed time
+until the current wrappers load, individual resource requests, browser, and
+machine information. The development server sends `no-store`, so the repeat
+visit is not a warm HTTP-cache measurement; both use unthrottled loopback.
+Observed wrapper readiness includes automation overhead and does not guarantee
+that later asynchronous work is complete. These measurements are not production
+field metrics.
+
+On 2026-12-08, a local Apple M1 / Chromium 147 run observed first contentful
+paint at 220 ms on the first visit and 60 ms on the repeat; wrapper readiness
+was observed at 589 ms and 207 ms respectively. Each visit loaded 20 views
+among 35 resource requests, with no failed requests. This is a single,
+unthrottled loopback run with no-store responses; readiness includes automation
+polling, and the repeat is not a warm HTTP-cache measurement.

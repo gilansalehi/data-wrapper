@@ -30,6 +30,8 @@
     "bench:profile": "bun build ./src/lib/index.ts --outfile ./benchmarks/results/profile-data-wrapper.js --format esm --target browser --sourcemap=inline && bun benchmarks/profile-creation.ts",
     "bench:flush": "bun run build && bun benchmarks/flush-scaling.ts",
     "bench:memory": "bun run build && bun benchmarks/memory.ts",
+    "bench:startup": "bun benchmarks/site-startup.ts",
+    "bench:all": "bun run bench && bun run bench:local && bun run bench:diagnose && bun run bench:profile && bun run bench:flush && bun run bench:memory && bun run bench:startup",
     "bench": "bun benchmarks/run-official.ts",
     "bench:quick": "bun benchmarks/run-official.ts --quick",
     "bench:setup": "bun benchmarks/run-official.ts --setup-only",

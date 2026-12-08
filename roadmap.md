@@ -33,11 +33,11 @@ changes one component while varying the number of unrelated live bindings.
 Record action latency and samples at several sizes, with browser and hardware
 details. Done when we can see how global flush cost grows.
 
-**1e. Measure memory and cleanup.** Exercise repeated create, update, and clear
+**1e. Measure memory and cleanup — initial run complete.** Exercise repeated create, update, and clear
 cycles and compare retained memory after cleanup. Record collection and browser
 limitations. Done when the procedure and results can reveal sustained growth.
 
-**1f. Measure site startup and nested view loading.** Capture first load and a
+**1f. Measure site startup and nested view loading — initial run complete.** Capture first load and a
 repeat visit, including network requests and timing for the field guide's nested
 views. Document browser, machine, cache state, and network conditions. Done when
 we have a reproducible baseline for the future PWA release.
