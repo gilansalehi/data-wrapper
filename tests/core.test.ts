@@ -434,19 +434,6 @@ test('"item of list" on a directive without rows throws', () => {
     expect(() => wake(el, rootContext(el))).toThrow(/does not take "item of list"/);
 });
 
-test('wake skips SVG subtrees', () => {
-    const el = wrapperWithRuntime({ label: 'blocked' });
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('$class', 'label');
-    svg.append(text);
-    el.append(svg);
-
-    expect(() => wake(el, rootContext(el))).not.toThrow();
-    expect(text.hasAttribute('_live')).toBe(false);
-    expect(text.getAttribute('class')).toBeNull();
-});
-
 // --- events ------------------------------------------------------------------
 
 test('@event modifiers prevent default, stop propagation, and stop later listeners', () => {

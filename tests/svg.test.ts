@@ -1,0 +1,76 @@
+// Desired inline SVG contract. These tests are expected to fail until ticket 039.
+import { expect, test } from 'bun:test';
+import { ComponentRuntime } from '../src/lib/component.ts';
+import { rootContext, unwake, wake, type Wrapper } from '../src/lib/engine.ts';
+import { flush } from '../src/lib/index.ts';
+
+const svgNS = 'http://www.w3.org/2000/svg';
+const element = (name: string, attrs: Record<string, string> = {}) => {
+    const node = document.createElementNS(svgNS, name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+};
+const wrapper = (state: Record<string, unknown>) => {
+    const node = document.createElement('data-wrapper') as unknown as Wrapper;
+    node._component = new ComponentRuntime(state);
+    return node;
+};
+
+test('SVG geometry and text bindings reflect initial values and changes', () => {
+    let x = 10, label = 'first';
+    const host = wrapper({ get x() { return x; }, get label() { return label; } });
+    const svg = element('svg');
+    const circle = element('circle', { '$cx': 'x', '$stroke-width': 'x' });
+    const text = element('text', { '$text': 'label' });
+    svg.append(circle, text); host.append(svg);
+    wake(host, rootContext(host));
+    expect(circle.getAttribute('cx')).toBe('10');
+    expect(circle.getAttribute('stroke-width')).toBe('10');
+    expect(text.textContent).toBe('first');
+    x = 25; label = 'second'; flush();
+    expect(circle.getAttribute('cx')).toBe('25');
+    expect(circle.getAttribute('stroke-width')).toBe('25');
+    expect(text.textContent).toBe('second');
+    unwake(host);
+});
+
+test('SVG class binding preserves static classes across updates', () => {
+    let status = 'active';
+    const host = wrapper({ get status() { return status; } });
+    const svg = element('svg');
+    const circle = element('circle', { class: 'base', '$class': 'status' });
+    svg.append(circle); host.append(svg); wake(host, rootContext(host));
+    expect(circle.getAttribute('class')).toBe('base active');
+    status = 'selected'; flush();
+    expect(circle.getAttribute('class')).toBe('base selected');
+    unwake(host);
+});
+
+test('SVG event bindings dispatch once, clean up, and work after rewake', () => {
+    let calls = 0;
+    const host = wrapper({ select() { calls++; } });
+    const svg = element('svg');
+    const circle = element('circle', { '@click': 'select' });
+    svg.append(circle); host.append(svg); wake(host, rootContext(host));
+    circle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(1);
+    unwake(host);
+    circle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(1);
+    wake(host, rootContext(host));
+    circle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(2);
+    unwake(host);
+});
+
+test('SVG href uses the existing URL policy', () => {
+    let link = 'javascript:alert(1)';
+    const host = wrapper({ get link() { return link; } });
+    const svg = element('svg');
+    const anchor = element('a', { '$href': 'link' });
+    svg.append(anchor); host.append(svg); wake(host, rootContext(host));
+    expect(anchor.getAttribute('href')).toBeNull();
+    link = '#target'; flush();
+    expect(anchor.getAttribute('href')).toBe('#target');
+    unwake(host);
+});

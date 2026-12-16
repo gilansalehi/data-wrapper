@@ -42,34 +42,51 @@ repeat visit, including network requests and timing for the field guide's nested
 views. Document browser, machine, cache state, and network conditions. Done when
 we have a reproducible baseline for the future PWA release.
 
-**1g. Establish regression checks.** Add focused correctness and scaling checks
+**1g. Establish regression checks — complete.** Add focused correctness and scaling checks
 where the earlier measurements justify them. Keep performance runs separate
 from the fast correctness suite, and avoid machine-sensitive timing gates until
 their variability is understood. Summarize the baseline and priorities.
 
 ### 2. Improve measured bottlenecks
 
-- Start with `*list`: confirm the removal move count, then dispose absent rows
-  before positioning survivors if the test supports it. Preserve keyed node
-  identity, ordering, cleanup, and in-place mutation behavior.
-- Measure redundant retained-row refreshes on append and replacement before
-  changing them. Preserve computed values and direct mutations; reference
-  equality alone does not establish that a row's bindings are unchanged.
-- Use creation profiles to select small improvements. Reconsider the global
-  binding scan only if scaling measurements justify the complexity of scoped
-  updates or dependency tracking. Compare full benchmark runs before and after.
+- **Removal implemented and measured:** deleting an early row now causes one
+  removal and no survivor moves in the diagnostic. A quick benchmark showed
+  19.4 ms versus 124.5 ms in the earlier full run; sample counts and conditions
+  differ, so the exact improvement is approximate.
+- **Distant swap implemented; measurement pending:** the directive recognizes a
+  direct exchange of two keys and has a node-identity and move-count regression
+  test. Rerun `bun test tests/core.test.ts`, `bun run bench:diagnose`, and
+  `bun run bench:quick` to verify the current build. The last recorded diagnostic
+  predates this change and showed 997 moves at 1,000 rows.
+- Defer retained-row refresh, binding parsing, and global reactivity changes
+  until further measurements justify their complexity.
 
 ### 3. Release tool and field guide proof of concept
 
-- Define a small app configuration for the app name, icons, start URL, scope,
-  deployment base path, app version, and offline asset selection. Keep the app
-  version independent of the data-wrapper package version. Decide the tool's
-  eventual package shape after the site proves the interface.
-- Build from `site/` into a separate release directory. Generate a manifest,
-  service worker, and registration, with versioned cache contents. Include the
-  runtime, HTML pages and fetched views, scripts, styles, fonts, icons, and
-  chosen local data needed for the field guide. Report missing or excluded
-  assets and support deployment below the origin root.
+Develop the site as ordinary HTML and data-wrapper views. The release build
+should bundle the view graph and compile binding addresses and templates into
+minified JavaScript so known views do not require runtime template requests or
+pURL parsing. Preserve observable behavior and test compiled output against
+the development site. Offline installation and caching remain release features,
+not requirements during development.
+
+- **3a. Inventory and compiler contract:** map the field guide's entry pages,
+  views, inline and external modules, named imports, assets, dynamic `*src`
+  values, directives, and formatters. Define supported compilation semantics,
+  diagnostics for unresolved dynamic views, and parity tests before choosing a
+  compilation strategy. The site already has a manifest and 192/512 icons.
+- **3b. Compile a representative view:** produce a minified release artifact
+  without runtime pURL parsing or template fetch for that view. Exercise events,
+  updates, list identity, cleanup, and nested views against the unbuilt version.
+- **3c. Build the field guide:** bundle its reachable views and modules into a
+  separate release directory. Validate static and explicitly configured dynamic
+  view dependencies and report missing assets. Preserve module sharing and
+  custom directive and formatter behavior, or fail clearly if unsupported.
+- **3d. PWA packaging:** configure app name, icons, start URL, scope, deployment
+  base path, app version, and offline asset selection. Generate a manifest,
+  service worker, and registration with versioned cache contents. Keep the app
+  version independent of the framework package version. The current site uses
+  root-relative URLs, so subpath support requires explicit handling and tests.
 - Define cache updates and rollback behavior: do not strand an open page with
   mixed versions; remove only caches owned by this app; keep an old working
   release if the new one fails to install. Treat dynamic API data and writes
