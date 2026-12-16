@@ -195,7 +195,7 @@ Ratified by the user:
 - Flush cost is O(live bindings) per action, rows included.
 - A computed value is called once per distinct bound path per flush
   (`cart/total` and `cart/count` each call `cart()`).
-- SVG structural templates are not yet supported; SVG `$xlink:href` bindings
+- SVG `*src` templates are not yet supported; SVG `$xlink:href` bindings
   throw and `$href` is supported.
 - Not modeled: async loading states, error boundaries, SSR, module unloading
   (import maps and the module registry are permanent by ES-module design).

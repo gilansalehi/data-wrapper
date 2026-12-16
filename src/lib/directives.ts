@@ -6,8 +6,18 @@ import type { DirectiveContext, DirectiveHandler, Item, Owner, RowOwner } from '
 
 type Wake = DirectiveContext['wake'];
 
-const firstElement = (tpl: HTMLTemplateElement): Element | null =>
-    (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild;
+// SVG's <template> is an ordinary SVG element, not an HTMLTemplateElement.
+// Keep its children detached as a prototype and restore them on teardown.
+const templateBody = (el: Element, cleanup: DirectiveContext['cleanup']): DocumentFragment => {
+    if (el.namespaceURI !== 'http://www.w3.org/2000/svg') return (el as HTMLTemplateElement).content;
+    const body = el.ownerDocument.createDocumentFragment();
+    while (el.firstChild) body.append(el.firstChild);
+    cleanup(() => el.append(body));
+    return body;
+};
+
+const firstElement = (body: DocumentFragment): Element | null =>
+    (body.cloneNode(true) as DocumentFragment).firstElementChild;
 
 // Inserts nodes before `anchor` inside `block`: the block owns them, and its
 // elements are woken under it.
@@ -29,10 +39,11 @@ type ListRow = { node: Element; owner: RowOwner };
 // Rows are keyed (default `id`, `?key=field` to override, JSON as a last
 // resort): kept rows update in place, new rows wake last, dropped rows are
 // disposed.
-export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
-    const tpl       = el as HTMLTemplateElement;
+export const listDirective: DirectiveHandler = ({ el, params, row, wake, cleanup }) => {
+    const tpl       = el;
     const container = tpl.parentElement;
     if (!container) return () => {};
+    const body = templateBody(tpl, cleanup);
 
     const rows    = new Map<unknown, ListRow>();
     const keyProp = params.get('key') || 'id';
@@ -79,7 +90,7 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake }) => {
 
             let r = rows.get(id);
             if (!r) {
-                const node = firstElement(tpl)!;
+                const node = firstElement(body)!;
                 const owner = row(item);
                 owner.cleanup(() => node.remove());
                 r = { node, owner };
@@ -104,16 +115,18 @@ listDirective.alias  = true;
 
 // `*if` also lives on the <template>. Truthy → clone the body in place; falsy →
 // dispose it. An anchor comment marks the slot so re-show lands at the same point.
-export const ifDirective: DirectiveHandler = ({ el, block, wake }) => {
-    const tpl    = el as HTMLTemplateElement;
-    const anchor = document.createComment('dw-if');
+export const ifDirective: DirectiveHandler = ({ el, block, wake, cleanup }) => {
+    const tpl    = el;
+    const body   = templateBody(tpl, cleanup);
+    const anchor = el.ownerDocument.createComment('dw-if');
     tpl.replaceWith(anchor);
+    if (tpl.namespaceURI === 'http://www.w3.org/2000/svg') cleanup(() => anchor.replaceWith(tpl));
 
     let live: Owner | null = null;
 
     return value => {
         if (value && !live) {
-            const node = firstElement(tpl);
+            const node = firstElement(body);
             if (node) live = mount(block(), anchor, [node], wake);
         } else if (!value && live) {
             live.dispose();

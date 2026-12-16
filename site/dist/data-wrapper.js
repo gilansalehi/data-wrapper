@@ -166,7 +166,16 @@ var bind = (el, prop) => {
 };
 
 // src/lib/directives.ts
-var firstElement = (tpl) => tpl.content.cloneNode(true).firstElementChild;
+var templateBody = (el, cleanup) => {
+  if (el.namespaceURI !== "http://www.w3.org/2000/svg")
+    return el.content;
+  const body = el.ownerDocument.createDocumentFragment();
+  while (el.firstChild)
+    body.append(el.firstChild);
+  cleanup(() => el.append(body));
+  return body;
+};
+var firstElement = (body) => body.cloneNode(true).firstElementChild;
 var mount = (block, anchor, nodes, wake) => {
   for (const node of nodes)
     anchor.parentNode?.insertBefore(node, anchor);
@@ -179,11 +188,12 @@ var mount = (block, anchor, nodes, wake) => {
       wake(node, block.ctx);
   return block;
 };
-var listDirective = ({ el, params, row, wake }) => {
+var listDirective = ({ el, params, row, wake, cleanup }) => {
   const tpl = el;
   const container = tpl.parentElement;
   if (!container)
     return () => {};
+  const body = templateBody(tpl, cleanup);
   const rows = new Map;
   const keyProp = params.get("key") || "id";
   let previousKeys = [];
@@ -225,7 +235,7 @@ var listDirective = ({ el, params, row, wake }) => {
     for (const { item, id } of keyed) {
       let r = rows.get(id);
       if (!r) {
-        const node = firstElement(tpl);
+        const node = firstElement(body);
         const owner = row(item);
         owner.cleanup(() => node.remove());
         r = { node, owner };
@@ -245,14 +255,17 @@ var listDirective = ({ el, params, row, wake }) => {
 };
 listDirective.params = ["key"];
 listDirective.alias = true;
-var ifDirective = ({ el, block, wake }) => {
+var ifDirective = ({ el, block, wake, cleanup }) => {
   const tpl = el;
-  const anchor = document.createComment("dw-if");
+  const body = templateBody(tpl, cleanup);
+  const anchor = el.ownerDocument.createComment("dw-if");
   tpl.replaceWith(anchor);
+  if (tpl.namespaceURI === "http://www.w3.org/2000/svg")
+    cleanup(() => anchor.replaceWith(tpl));
   let live = null;
   return (value) => {
     if (value && !live) {
-      const node = firstElement(tpl);
+      const node = firstElement(body);
       if (node)
         live = mount(block(), anchor, [node], wake);
     } else if (!value && live) {
@@ -812,7 +825,7 @@ var wire = (el, attr, ctx, load) => {
     return;
   }
   if (token === "*") {
-    if (el.namespaceURI === "http://www.w3.org/2000/svg" && el.localName === "template" && ["for", "list", "if", "src"].includes(prop)) {
+    if (el.namespaceURI === "http://www.w3.org/2000/svg" && el.localName === "template" && prop === "src") {
       throw new Error(`data-wrapper: *${prop} on an SVG template is not supported yet`);
     }
     const handler = DW_DIRECTIVES.get(prop);
@@ -840,6 +853,7 @@ var wire = (el, attr, ctx, load) => {
 };
 var TOKENS = "@$*";
 var LIVE = "_live";
+var isSvgTemplate = (el) => el.namespaceURI === "http://www.w3.org/2000/svg" && el.localName === "template" && ["*for", "*list", "*if", "*src"].some((attr) => el.hasAttribute(attr));
 var wakeNodes = (root) => {
   const nodes = [root];
   const visit = (node) => {
@@ -847,10 +861,13 @@ var wakeNodes = (root) => {
       nodes.push(child);
       if (child.tagName === "DATA-WRAPPER")
         continue;
+      if (isSvgTemplate(child))
+        continue;
       visit(child);
     }
   };
-  visit(root);
+  if (!isSvgTemplate(root))
+    visit(root);
   return nodes;
 };
 var loadChildWrapper = (el, ctx, load) => {

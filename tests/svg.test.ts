@@ -1,4 +1,4 @@
-// Inline SVG binding and event contract; structural templates are still pending.
+// Inline SVG binding, event, and structural directive contracts.
 import { expect, test } from 'bun:test';
 import { ComponentRuntime } from '../src/lib/component.ts';
 import { rootContext, unwake, wake, type Wrapper } from '../src/lib/engine.ts';
@@ -84,12 +84,60 @@ test('legacy SVG xlink:href binding fails explicitly instead of bypassing URL ch
     unwake(host);
 });
 
-test('SVG structural templates fail clearly until implemented', () => {
+test('SVG src templates fail clearly until supported', () => {
     const host = wrapper({ items: [] });
     const svg = element('svg');
-    svg.append(element('template', { '*for': 'item of items' }));
+    svg.append(element('template', { '*src': 'items' }));
     host.append(svg);
     expect(() => wake(host, rootContext(host))).toThrow(/SVG template is not supported yet/);
+    unwake(host);
+});
+
+test('SVG for renders keyed SVG rows, reorders and removes without losing identity', () => {
+    let items = [{ id: 1, x: 10 }, { id: 2, x: 20 }, { id: 3, x: 30 }];
+    const host = wrapper({ get items() { return items; } });
+    const svg = element('svg');
+    const template = element('template', { '*for': 'item of items' });
+    template.append(element('circle', { '$cx': 'item/x' }));
+    svg.append(template); host.append(svg); wake(host, rootContext(host));
+    const rows = [...svg.querySelectorAll('circle')];
+    expect(rows.map(row => row.getAttribute('cx'))).toEqual(['10', '20', '30']);
+    expect(rows.every(row => row.namespaceURI === svgNS)).toBe(true);
+    items = [{ id: 3, x: 31 }, { id: 1, x: 11 }]; flush();
+    expect([...svg.querySelectorAll('circle')]).toEqual([rows[2], rows[0]]);
+    expect(rows[2].getAttribute('cx')).toBe('31');
+    expect(rows[1].parentNode).toBeNull();
+    unwake(host);
+    wake(host, rootContext(host));
+    expect([...svg.querySelectorAll('circle')].map(row => row.getAttribute('cx'))).toEqual(['31', '11']);
+    unwake(host);
+});
+
+test('SVG if toggles SVG content and cleans up event listeners', () => {
+    let shown = true, calls = 0;
+    const host = wrapper({ get shown() { return shown; }, select() { calls++; } });
+    const svg = element('svg');
+    const template = element('template', { '*if': 'shown' });
+    template.append(element('circle', { '@click': 'select' }));
+    svg.append(template); host.append(svg); wake(host, rootContext(host));
+    const first = svg.querySelector('circle')!;
+    expect(first.namespaceURI).toBe(svgNS);
+    first.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(1);
+    shown = false; flush();
+    expect(svg.querySelector('circle')).toBeNull();
+    first.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(1);
+    shown = true; flush();
+    const second = svg.querySelector('circle')!;
+    expect(second).not.toBe(first);
+    second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(2);
+    unwake(host);
+    wake(host, rootContext(host));
+    const rewoken = svg.querySelector('circle')!;
+    rewoken.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(3);
     unwake(host);
 });
 

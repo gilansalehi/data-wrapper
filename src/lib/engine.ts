@@ -256,7 +256,7 @@ export const wire = (
 
     if (token === '*') {
         if (el.namespaceURI === 'http://www.w3.org/2000/svg' && el.localName === 'template'
-            && ['for', 'list', 'if', 'src'].includes(prop)) {
+            && prop === 'src') {
             throw new Error(`data-wrapper: *${prop} on an SVG template is not supported yet`);
         }
         const handler = DW_DIRECTIVES.get(prop);
@@ -285,6 +285,8 @@ export const wire = (
 
 const TOKENS        = '@$*';
 const LIVE          = '_live';
+const isSvgTemplate = (el: Element) => el.namespaceURI === 'http://www.w3.org/2000/svg'
+    && el.localName === 'template' && ['*for', '*list', '*if', '*src'].some(attr => el.hasAttribute(attr));
 
 // Every element under `root`, stopping at child wrappers (they wire themselves).
 const wakeNodes = (root: Element): Element[] => {
@@ -293,10 +295,11 @@ const wakeNodes = (root: Element): Element[] => {
         for (const child of [...node.children]) {
             nodes.push(child);
             if (child.tagName === 'DATA-WRAPPER') continue;
+            if (isSvgTemplate(child)) continue;
             visit(child);
         }
     };
-    visit(root);
+    if (!isSvgTemplate(root)) visit(root);
     return nodes;
 };
 

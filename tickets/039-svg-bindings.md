@@ -71,9 +71,11 @@ explicit handling and browser verification.
    tests cover event cancellation, reattachment, nested wrapper scope, raw-HTML
    and handler sinks, and unsafe URL updates. The browser fixture passes in
    Chromium, Firefox, and Playwright WebKit (with a fixture import shim).
-4. Implement the agreed structural directive design, or explicitly document
-   any unsupported subset with a clear failure rather than silent no-op.
-   Verify list identity and reorder, conditional toggling, and nested cleanup.
+4. **Complete:** SVG `*for`, `*list`, and `*if` use detached SVG template
+   contents as prototypes. Tests cover namespace, list identity and reorder,
+   nested conditionals, toggling, and cleanup. SVG `*src` remains unsupported
+   with an explicit error; its HTML-wrapper and projection behavior needs a
+   separate design.
 5. Update README, the limitations page, agent-facing documentation, and
    architecture notes. Build and sync the site bundle; include a small example.
 

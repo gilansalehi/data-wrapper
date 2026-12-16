@@ -8,16 +8,26 @@ const view = `<script type="module" data-module="@test/svg">
     export function select() { clicks++; x = 25; label = 'second'; status = 'selected'; box = '0 0 200 200'; }
     export let paint = 'fill: red; stroke-width: 2';
     export function recolor() { paint = 'fill: blue'; }
+    export let items = [{id: 1, x: 10, visible: true}, {id: 2, x: 20, visible: true}, {id: 3, x: 30, visible: true}];
+    export let showExtra = true;
+    export function swapRows() { items = [items[2], items[1], items[0]]; }
+    export function removeRow() { items = items.slice(1); }
+    export function toggleExtra() { showExtra = !showExtra; }
     export let link = 'javascript:alert(1)';
     export function safeLink() { link = '#target'; }
 </script>
 <button id="safe-link" @click="safeLink">Safe link</button>
 <button id="recolor" @click="recolor">Recolor</button>
+<button id="swap-svg" @click="swapRows">Swap</button>
+<button id="remove-svg" @click="removeRow">Remove</button>
+<button id="toggle-svg" @click="toggleExtra">Toggle</button>
 <svg id="svg" $viewBox="box" $preserveAspectRatio="ratio" xmlns="http://www.w3.org/2000/svg">
   <circle id="shape" class="base" $cx="x" $stroke-width="x" $class="status" $style="paint" @click="select"></circle>
   <text id="label" $text="label"></text>
   <text id="clicks" $text="clicks"></text>
   <a id="link" $href="link"><text>link</text></a>
+  <g id="rows"><template *for="item of items"><g class="row"><template *if="item/visible"><circle class="row-shape" $cx="item/x"></circle></template></g></template></g>
+  <g id="conditional"><template *if="showExtra"><text class="extra">extra</text></template></g>
   <foreignObject><div xmlns="http://www.w3.org/1999/xhtml">
     <span id="foreign-label" $text="label"></span>
     <data-wrapper id="nested" src="/child.html"></data-wrapper>
@@ -102,4 +112,23 @@ test('detached SVG listeners are removed and a reconnected wrapper wires once', 
     await expect(page.locator('#clicks')).toHaveText('1');
     await page.locator('#shape').dispatchEvent('click');
     await expect(page.locator('#clicks')).toHaveText('2');
+});
+
+test('SVG structural templates preserve namespaces, keyed identity and conditional content', async ({ page }) => {
+    const rows = page.locator('#rows > g.row');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.locator('circle')).toHaveCount(3);
+    const first = await rows.first().elementHandle();
+    expect(await rows.first().evaluate(node => node.namespaceURI)).toBe('http://www.w3.org/2000/svg');
+    expect(await rows.first().locator('circle').evaluate(node => node.namespaceURI)).toBe('http://www.w3.org/2000/svg');
+    await page.locator('#swap-svg').click();
+    await expect(rows.first().locator('circle')).toHaveAttribute('cx', '30');
+    expect(await rows.last().evaluate((node, previous) => node === previous, first)).toBe(true);
+    await page.locator('#remove-svg').click();
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator('#conditional .extra')).toHaveCount(1);
+    await page.locator('#toggle-svg').click();
+    await expect(page.locator('#conditional .extra')).toHaveCount(0);
+    await page.locator('#toggle-svg').click();
+    await expect(page.locator('#conditional .extra')).toHaveCount(1);
 });
