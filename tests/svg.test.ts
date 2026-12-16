@@ -92,3 +92,50 @@ test('SVG structural templates fail clearly until implemented', () => {
     expect(() => wake(host, rootContext(host))).toThrow(/SVG template is not supported yet/);
     unwake(host);
 });
+
+test('SVG style bindings replace the style attribute and update', () => {
+    let style = 'fill: red; stroke-width: 2';
+    const host = wrapper({ get style() { return style; } });
+    const svg = element('svg');
+    const circle = element('circle', { '$style': 'style' });
+    svg.append(circle); host.append(svg); wake(host, rootContext(host));
+    expect(circle.getAttribute('style')).toBe('fill: red; stroke-width: 2');
+    style = 'fill: blue'; flush();
+    expect(circle.getAttribute('style')).toBe('fill: blue');
+    unwake(host);
+});
+
+test('canceling an SVG action event prevents the handler', () => {
+    let calls = 0;
+    const host = wrapper({ select() { calls++; } });
+    const svg = element('svg');
+    const circle = element('circle', { '@click': 'select' });
+    svg.append(circle); host.append(svg); wake(host, rootContext(host));
+    circle.addEventListener('select', event => event.preventDefault());
+    circle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(calls).toBe(0);
+    unwake(host);
+});
+
+test('SVG binding rejects raw HTML and inline handler sinks', () => {
+    for (const attribute of ['$innerHTML', '$outerHTML', '$onclick']) {
+        const host = wrapper({ content: 'unsafe' });
+        const svg = element('svg');
+        svg.append(element('g', { [attribute]: 'content' }));
+        host.append(svg);
+        expect(() => wake(host, rootContext(host))).toThrow();
+        unwake(host);
+    }
+});
+
+test('SVG href blocks obfuscated schemes on update without overwriting a safe URL', () => {
+    let link = '#safe';
+    const host = wrapper({ get link() { return link; } });
+    const svg = element('svg');
+    const anchor = element('a', { '$href': 'link' });
+    svg.append(anchor); host.append(svg); wake(host, rootContext(host));
+    expect(anchor.getAttribute('href')).toBe('#safe');
+    link = 'java\tscript:alert(1)'; flush();
+    expect(anchor.getAttribute('href')).toBe('#safe');
+    unwake(host);
+});

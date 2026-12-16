@@ -67,7 +67,8 @@ content.
 Inline SVG supports `$` attribute and text bindings and `@` events, for example
 `<circle $cx="x" $r="radius" @click="select">`. Static SVG classes are
 preserved by `$class`. Structural directives on SVG `<template>` elements are
-not supported yet; SVG links use `$href`, not `$xlink:href`.
+not supported yet; SVG links use `$href`, not `$xlink:href`. SVG `$style`
+replaces the element's style attribute with the bound value.
 
 ## Reactivity
 

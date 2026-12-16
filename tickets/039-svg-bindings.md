@@ -65,9 +65,12 @@ explicit handling and browser verification.
    introducing a separate renderer unless the fixture demonstrates a need.
    SVG template structural directives and legacy `$xlink:href` fail explicitly;
    `$href` uses the normal URL policy.
-3. Implement and test attributes, text, class, style, events, URL safeguards,
+3. **Complete:** implement and test attributes, text, class, style, events, URL safeguards,
    updates, unmount and rewake. Check both programmatic SVG and inline HTML
-   parsing, including `foreignObject`.
+   parsing, including `foreignObject`. SVG `$style` replaces the style attribute;
+   tests cover event cancellation, reattachment, nested wrapper scope, raw-HTML
+   and handler sinks, and unsafe URL updates. The browser fixture passes in
+   Chromium, Firefox, and Playwright WebKit (with a fixture import shim).
 4. Implement the agreed structural directive design, or explicitly document
    any unsupported subset with a clear failure rather than silent no-op.
    Verify list identity and reorder, conditional toggling, and nested cleanup.
