@@ -13,9 +13,8 @@ SVG were never wired. It stops traversing at child data-wrapper hosts for a diff
 reason: the parent wires the host, while the child owns its own subtree.
 The timer prototype hit the SVG limitation and used HTML and CSS as a workaround;
 the old branch did not implement SVG support. No Safari-specific SVG blocker
-is recorded. The current `bind` code already avoids assigning to getter-only
-properties, but SVG class values, attribute case, and namespaces still need
-explicit handling and browser verification.
+is recorded. SVG attribute writes, class values, and case-sensitive names now
+have explicit handling and browser coverage.
 
 ## Proposed contract
 
@@ -34,12 +33,10 @@ explicit handling and browser verification.
   plain `href` for the initial contract; decide explicitly whether to support
   legacy namespaced `xlink:href`, including namespace-aware setting and URL
   validation. Never silently bypass the URL policy.
-- Do not claim structural directives inside SVG work until their markup and
-  namespace behavior is proven. Existing `*for`, `*list`, `*if`, and `*src`
-  assume an HTML `<template>` with `.content`; test actual HTML parser output
-  in a browser before choosing how SVG blocks should be authored and cloned.
-  Preserve SVG namespace, keyed identity, context, and cleanup in the selected
-  design. Decide and document how `foreignObject` and nested wrappers behave.
+- SVG templates support `*for`, `*list`, and `*if` with SVG namespace, keyed
+  identity, and cleanup preserved. `*src` on an SVG template remains an explicit
+  error. HTML inside `foreignObject`, including nested wrappers, uses the
+  ordinary HTML and child-wrapper rules.
 
 ## Implementation sequence
 
@@ -63,8 +60,8 @@ explicit handling and browser verification.
 2. **Complete:** update `wakeNodes` to traverse SVG while retaining child-wrapper ownership.
    Extend the existing binding path with namespace-aware SVG writes rather than
    introducing a separate renderer unless the fixture demonstrates a need.
-   SVG template structural directives and legacy `$xlink:href` fail explicitly;
-   `$href` uses the normal URL policy.
+   SVG `*src` templates and legacy `$xlink:href` fail explicitly; `$href` uses
+   the normal URL policy.
 3. **Complete:** implement and test attributes, text, class, style, events, URL safeguards,
    updates, unmount and rewake. Check both programmatic SVG and inline HTML
    parsing, including `foreignObject`. SVG `$style` replaces the style attribute;
@@ -76,8 +73,9 @@ explicit handling and browser verification.
    nested conditionals, toggling, and cleanup. SVG `*src` remains unsupported
    with an explicit error; its HTML-wrapper and projection behavior needs a
    separate design.
-5. Update README, the limitations page, agent-facing documentation, and
-   architecture notes. Build and sync the site bundle; include a small example.
+5. **Complete:** update README, the limitations page, agent-facing
+   documentation, and architecture notes. Build and sync the site bundle and
+   add an interactive SVG list example to the directives guide.
 
 ## Verification
 

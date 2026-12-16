@@ -9,6 +9,15 @@
         const { item } = event.detail;
         items = items.map(i => i.id === item.id ? { ...i, done: !i.done } : i);
     }
+
+    export let dots = [
+        { id: 1, x: 30, color: '#2463eb' },
+        { id: 2, x: 75, color: '#d94668' },
+        { id: 3, x: 120, color: '#15946e' },
+    ];
+    export function reverseDots() {
+        dots = [...dots].reverse().map((dot, index) => ({ ...dot, x: 30 + index * 45 }));
+    }
 </script>
 
 <section class="doc-section" id="directives">
@@ -81,6 +90,21 @@
         <code>task/label</code> or <code>./label</code>. Keys and
         <code>?key=</code> work exactly as in <code>*list</code>.
     </p>
+
+    <h3>Lists inside SVG</h3>
+    <p>
+        The same <code>*for</code> syntax works inside inline SVG. The button
+        reverses these keyed circles while preserving their DOM identity.
+    </p>
+    <button id="svg-reverse" type="button" @click="reverseDots">Reverse circles</button>
+    <svg id="svg-example" viewBox="0 0 150 50" width="300" height="100" role="img" aria-label="Three colored circles">
+        <template *for="dot of dots"><circle $cx="dot/x" cy="25" r="15" $fill="dot/color"></circle></template>
+    </svg>
+    <pre><code data-title="SVG list">&lt;svg viewBox="0 0 150 50"&gt;
+    &lt;template *for="dot of dots"&gt;
+        &lt;circle $cx="dot/x" cy="25" r="15" $fill="dot/color"&gt;&lt;/circle&gt;
+    &lt;/template&gt;
+&lt;/svg&gt;</code></pre>
 
     <p>
         <code>*if</code> shows its template body when the bound value is truthy

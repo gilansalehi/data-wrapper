@@ -24,8 +24,10 @@ Core facts:
 - Views may contain one `<script type="module" data-module="...">`.
 - Built-in directives are exactly `*list`, `*for`, `*if`, and `*src`.
   `*for="todo of todos"` is `*list` with a name: rows bind `todo/done`.
-- Bindings are attributes. Do not invent `{{ interpolation }}`, `*for`,
+- Bindings are attributes. Do not invent `{{ interpolation }}`,
   `*each`, `*match`, `bind:value`, or inline expression syntax.
+- Inline SVG supports `$` and `@` bindings and SVG templates with `*for`,
+  `*list`, and `*if`. SVG `*src` and `$xlink:href` are unsupported; use `$href`.
 - Named module exports are shared component state. A default export factory
   creates per-wrapper instance state.
 - Use `action()` or `flush()` after mutations so active bindings update.

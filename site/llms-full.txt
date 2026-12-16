@@ -94,8 +94,13 @@ Examples:
 ```
 
 Do not invent other binding syntaxes. There is no `{{ value }}` interpolation,
-no `*for`, no `*each`, no `*match`, no `bind:value`, and no inline JavaScript
+no `*each`, no `*match`, no `bind:value`, and no inline JavaScript
 expression syntax.
+
+Inline SVG supports `$` attributes, `$text`, `$class`, `$style`, `@` events,
+and SVG `<template>` elements with `*for`, `*list`, or `*if`. Static classes
+are preserved; `$style` replaces the style attribute. SVG `*src` templates and
+`$xlink:href` are unsupported; use `$href` for links.
 
 
 4. `$` Property Bindings
@@ -508,7 +513,7 @@ script receives `integrity` and `crossOrigin = 'anonymous'`.
 
 The runtime throws for:
 
-- unknown directives such as `*for`;
+- unknown directives such as `*each`;
 - `$innerHTML`, `$outerHTML`, and `$on*` property bindings;
 - unknown query params (not a formatter, `?key` on `*list`, or an `@` modifier);
 - an `action()`-wrapped function read by `$` or `*` (bind actions with `@`);

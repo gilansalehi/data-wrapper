@@ -49,8 +49,13 @@ data-wrapper has exactly four built-in directives:
 - `*if`
 - `*src`
 
-Do not write `*for`, `*each`, `*match`, `*show`, `x-if`, `v-for`, JSX, or
+Do not write `*each`, `*match`, `*show`, `x-if`, `v-for`, JSX, or
 template interpolation. Bindings are HTML attributes, never text syntax.
+
+Inline SVG supports `$` attributes, `$text`, `$class`, `$style`, `@` events,
+and `<template>` with `*for`, `*list`, or `*if`. SVG `*src` templates and
+`$xlink:href` are unsupported; use `$href` for links. `$style` replaces the
+style attribute, and `$class` preserves the original static classes.
 
 Correct:
 
