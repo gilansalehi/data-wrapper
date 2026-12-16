@@ -43,9 +43,23 @@ explicit handling and browser verification.
 
 ## Implementation sequence
 
-1. Add a real-browser fixture that exercises SVG markup parsing, binding
-   attribute case, event dispatch, and a template inside SVG. Use the result
-   to settle structural directive syntax before changing its implementation.
+1. **Complete:** the browser fixture in `tests/browser/svg-parser.pw.ts`
+   confirms SVG namespace, folded binding attribute names, native event
+   dispatch, and HTML inside `foreignObject`. A `<template>` directly inside
+   SVG is an SVG element with ordinary children, not an HTML template and has
+   no `.content`; a template inside `foreignObject` uses HTML semantics.
+   Chromium, Firefox, and Playwright WebKit passed these checks; this is not
+   a standalone Safari test.
+
+   For `*for` and `*if`, retain the existing `<template>` authoring syntax.
+   Treat the SVG-namespace template as a framework-managed prototype: detach
+   its children from the live view, use an anchor in its place, and clone SVG
+   children without changing their namespace. Keep HTML templates on their
+   existing path. Ensure the walker does not wire the detached prototype's
+   descendants prematurely. Test actual rendering and lifecycle in step 4;
+   native SVG `<template>` does not supply HTML template semantics for us.
+   `*src` can produce HTML wrappers or projected nodes, so its SVG behavior
+   needs an explicit separate decision rather than assuming it is covered.
 2. Update `wakeNodes` to traverse SVG while retaining child-wrapper ownership.
    Extend the existing binding path with namespace-aware SVG writes rather than
    introducing a separate renderer unless the fixture demonstrates a need.
