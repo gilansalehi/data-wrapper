@@ -1,4 +1,4 @@
-// Desired inline SVG contract. These tests are expected to fail until ticket 039.
+// Inline SVG binding and event contract; structural templates are still pending.
 import { expect, test } from 'bun:test';
 import { ComponentRuntime } from '../src/lib/component.ts';
 import { rootContext, unwake, wake, type Wrapper } from '../src/lib/engine.ts';
@@ -72,5 +72,23 @@ test('SVG href uses the existing URL policy', () => {
     expect(anchor.getAttribute('href')).toBeNull();
     link = '#target'; flush();
     expect(anchor.getAttribute('href')).toBe('#target');
+    unwake(host);
+});
+
+test('legacy SVG xlink:href binding fails explicitly instead of bypassing URL checks', () => {
+    const host = wrapper({ link: 'javascript:alert(1)' });
+    const svg = element('svg');
+    svg.append(element('a', { '$xlink:href': 'link' }));
+    host.append(svg);
+    expect(() => wake(host, rootContext(host))).toThrow(/use \$href/);
+    unwake(host);
+});
+
+test('SVG structural templates fail clearly until implemented', () => {
+    const host = wrapper({ items: [] });
+    const svg = element('svg');
+    svg.append(element('template', { '*for': 'item of items' }));
+    host.append(svg);
+    expect(() => wake(host, rootContext(host))).toThrow(/SVG template is not supported yet/);
     unwake(host);
 });

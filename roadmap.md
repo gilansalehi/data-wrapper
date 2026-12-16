@@ -128,7 +128,8 @@ can be consumed from another project.
 
 ## Runtime
 
-- SVG binding support, replacing the current "skip SVG descendants" behavior.
+- Complete SVG structural template support (basic bindings and events work;
+  see ticket 039).
 - Lifecycle events for post-wake DOM setup, such as `@wake` or `@dw:wake`, if a
   real component needs chart/editor/observer setup.
 - Revisit blob module URL lifetime if module churn becomes a real scenario.

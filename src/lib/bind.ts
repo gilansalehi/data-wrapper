@@ -3,6 +3,27 @@
 // (raw HTML, `on*` handlers, URL schemes).
 import type { Sub } from './reactivity.ts';
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+// HTML folds custom binding attribute names to lowercase. Restore the spelling
+// of case-sensitive SVG attributes that the HTML parser normally adjusts.
+const SVG_CASED_ATTRIBUTES = new Map([
+    'attributeName', 'attributeType', 'baseFrequency', 'baseProfile',
+    'calcMode', 'clipPathUnits', 'diffuseConstant', 'edgeMode', 'filterUnits',
+    'glyphRef', 'gradientTransform', 'gradientUnits', 'kernelMatrix',
+    'kernelUnitLength', 'keyPoints', 'keySplines', 'keyTimes', 'lengthAdjust',
+    'limitingConeAngle', 'markerHeight', 'markerUnits', 'markerWidth',
+    'maskContentUnits', 'maskUnits', 'numOctaves', 'pathLength',
+    'patternContentUnits', 'patternTransform', 'patternUnits', 'pointsAtX',
+    'pointsAtY', 'pointsAtZ', 'preserveAlpha', 'preserveAspectRatio',
+    'primitiveUnits', 'refX', 'refY', 'repeatCount', 'repeatDur',
+    'requiredExtensions', 'requiredFeatures', 'specularConstant',
+    'specularExponent', 'spreadMethod', 'startOffset', 'stdDeviation',
+    'stitchTiles', 'surfaceScale', 'systemLanguage', 'tableValues',
+    'targetX', 'targetY', 'textLength', 'viewBox', 'viewTarget',
+    'xChannelSelector', 'yChannelSelector', 'zoomAndPan',
+].map(name => [name.toLowerCase(), name]));
+
 // Names the parser hands us (always lowercase) that write a differently named
 // property. `$unsafeHTML` is the opt-in for raw HTML — `unsafe` is in the
 // name, so the dev has said the word; bare `$innerHTML`/`$outerHTML` throw.
@@ -109,6 +130,24 @@ export const bind = (el: Element, prop: string): Sub => {
             `$${prop} is blocked: bind events with @${lower.slice(2)} (the @event ` +
             `interface), not a $ property binding.`
         );
+    }
+    if (el.namespaceURI === SVG_NAMESPACE) {
+        if (lower === 'xlink:href') {
+            throw new Error('$xlink:href is not supported; use $href for SVG links');
+        }
+        if (lower === 'class') {
+            const base = el.getAttribute('class') ?? '';
+            return v => { if (v != null) el.setAttribute('class', (base + ' ' + String(v)).replace(/\s+/g, ' ').trim()); };
+        }
+        if (lower === 'text' || lower === 'unsafehtml') return setter(el, PROP_ALIASES[lower]);
+        const name = SVG_CASED_ATTRIBUTES.get(lower) ?? prop;
+        return value => {
+            if (URL_ATTRS.has(lower) && !isAllowedUrl(lower, value)) {
+                console.warn(`data-wrapper: blocked disallowed URL scheme in ${name}="${String(value)}"`);
+                return;
+            }
+            el.setAttribute(name, String(value));
+        };
     }
     if (prop === 'class') {
         const base = el.className;

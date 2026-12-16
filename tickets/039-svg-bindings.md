@@ -8,8 +8,8 @@ Target 0.1.0; keep the HTML behavior and the no-build development workflow.
 
 ## Current behavior and history
 
-`wakeNodes` skips SVG descendants, so bindings and events on inline SVG are
-never wired. It stops traversing at child data-wrapper hosts for a different
+Originally, `wakeNodes` skipped SVG descendants, so bindings and events on inline
+SVG were never wired. It stops traversing at child data-wrapper hosts for a different
 reason: the parent wires the host, while the child owns its own subtree.
 The timer prototype hit the SVG limitation and used HTML and CSS as a workaround;
 the old branch did not implement SVG support. No Safari-specific SVG blocker
@@ -60,9 +60,11 @@ explicit handling and browser verification.
    native SVG `<template>` does not supply HTML template semantics for us.
    `*src` can produce HTML wrappers or projected nodes, so its SVG behavior
    needs an explicit separate decision rather than assuming it is covered.
-2. Update `wakeNodes` to traverse SVG while retaining child-wrapper ownership.
+2. **Complete:** update `wakeNodes` to traverse SVG while retaining child-wrapper ownership.
    Extend the existing binding path with namespace-aware SVG writes rather than
    introducing a separate renderer unless the fixture demonstrates a need.
+   SVG template structural directives and legacy `$xlink:href` fail explicitly;
+   `$href` uses the normal URL policy.
 3. Implement and test attributes, text, class, style, events, URL safeguards,
    updates, unmount and rewake. Check both programmatic SVG and inline HTML
    parsing, including `foreignObject`.

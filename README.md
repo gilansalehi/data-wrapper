@@ -64,6 +64,11 @@ a template body based on the truthiness of the bound value. A `*src` directive
 fills a template outlet from a view URL, captured child nodes, or fallback
 content.
 
+Inline SVG supports `$` attribute and text bindings and `@` events, for example
+`<circle $cx="x" $r="radius" @click="select">`. Static SVG classes are
+preserved by `$class`. Structural directives on SVG `<template>` elements are
+not supported yet; SVG links use `$href`, not `$xlink:href`.
+
 ## Reactivity
 
 data-wrapper does not track individual property reads. Instead, each component

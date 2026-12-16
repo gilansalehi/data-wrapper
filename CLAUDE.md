@@ -116,8 +116,8 @@ the built-ins from `directives.ts`, which imports only engine types):
 2. **`*list`/`*if` clone only the template's first element; `*src` inserts the
    whole body.** Kept on purpose (user, 2026-10-21): one root per row/block
    keeps cleanup simple. Extra root elements are dropped silently.
-3. **No bindings inside SVG** (documented in `limitations.html`). The
-   `feat/timer-widget` branch is the SVG-support effort.
+3. **SVG structural templates are not supported yet.** Basic SVG `$` bindings
+   and `@` events work; SVG template directives are tracked in ticket 039.
 4. Flush cost is O(live bindings, rows included) per action, and a computed
    export is called once per distinct bound path. Fine at current scale; the
    first thing to profile if a big page feels slow.

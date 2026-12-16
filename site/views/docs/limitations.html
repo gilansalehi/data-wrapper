@@ -54,13 +54,12 @@
         time.
     </p>
 
-    <h3>Bindings do not run inside SVG subtrees</h3>
+    <h3>SVG structural templates are not yet supported</h3>
     <p>
-        The current wake pass skips SVG descendants. This avoids treating SVG
-        DOM properties like regular HTML properties; for example, SVG
-        <code>className</code> is not the same writable string property as an
-        HTML element's <code>className</code>. Inline SVG is fine as static
-        markup, but SVG-specific binding support is a future feature.
+        Inline SVG supports <code>$</code> bindings and <code>@</code> events.
+        SVG templates with <code>*for</code>, <code>*list</code>, <code>*if</code>,
+        or <code>*src</code> are not supported yet and throw an error. Use
+        <code>$href</code> for links; legacy <code>$xlink:href</code> is not supported.
     </p>
 
     <h3>There is no SSR or hydration path</h3>

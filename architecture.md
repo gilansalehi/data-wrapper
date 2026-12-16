@@ -155,7 +155,7 @@ The shortest path to the whole model: `reactivity.ts`, then `engine.ts`. `format
    `{ wrapper, url, params, props, slots, cleanup }` → instance.
 6. Swap the content in, create the `ComponentRuntime`, and `wake()`.
 
-`wake(root, ctx)` walks elements (stopping at child wrappers, skipping SVG),
+`wake(root, ctx)` walks elements, including SVG, stopping at child wrappers,
 marks wired ones `_live`, and `wire()`s each token attribute. Nested `src`
 wrappers are loaded by the parent's wake so they get its context for props.
 Disconnect teardown waits a microtask so DOM moves don't destroy the
@@ -195,7 +195,8 @@ Ratified by the user:
 - Flush cost is O(live bindings) per action, rows included.
 - A computed value is called once per distinct bound path per flush
   (`cart/total` and `cart/count` each call `cart()`).
-- No bindings inside SVG (`feat/timer-widget` is the effort).
+- SVG structural templates are not yet supported; SVG `$xlink:href` bindings
+  throw and `$href` is supported.
 - Not modeled: async loading states, error boundaries, SSR, module unloading
   (import maps and the module registry are permanent by ES-module design).
 

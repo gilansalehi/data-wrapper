@@ -1,4 +1,65 @@
 // src/lib/bind.ts
+var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+var SVG_CASED_ATTRIBUTES = new Map([
+  "attributeName",
+  "attributeType",
+  "baseFrequency",
+  "baseProfile",
+  "calcMode",
+  "clipPathUnits",
+  "diffuseConstant",
+  "edgeMode",
+  "filterUnits",
+  "glyphRef",
+  "gradientTransform",
+  "gradientUnits",
+  "kernelMatrix",
+  "kernelUnitLength",
+  "keyPoints",
+  "keySplines",
+  "keyTimes",
+  "lengthAdjust",
+  "limitingConeAngle",
+  "markerHeight",
+  "markerUnits",
+  "markerWidth",
+  "maskContentUnits",
+  "maskUnits",
+  "numOctaves",
+  "pathLength",
+  "patternContentUnits",
+  "patternTransform",
+  "patternUnits",
+  "pointsAtX",
+  "pointsAtY",
+  "pointsAtZ",
+  "preserveAlpha",
+  "preserveAspectRatio",
+  "primitiveUnits",
+  "refX",
+  "refY",
+  "repeatCount",
+  "repeatDur",
+  "requiredExtensions",
+  "requiredFeatures",
+  "specularConstant",
+  "specularExponent",
+  "spreadMethod",
+  "startOffset",
+  "stdDeviation",
+  "stitchTiles",
+  "surfaceScale",
+  "systemLanguage",
+  "tableValues",
+  "targetX",
+  "targetY",
+  "textLength",
+  "viewBox",
+  "viewTarget",
+  "xChannelSelector",
+  "yChannelSelector",
+  "zoomAndPan"
+].map((name) => [name.toLowerCase(), name]));
 var PROP_ALIASES = {
   text: "textContent",
   unsafehtml: "innerHTML"
@@ -69,6 +130,28 @@ var bind = (el, prop) => {
   }
   if (lower.length > 2 && lower.startsWith("on")) {
     throw new Error(`$${prop} is blocked: bind events with @${lower.slice(2)} (the @event ` + `interface), not a $ property binding.`);
+  }
+  if (el.namespaceURI === SVG_NAMESPACE) {
+    if (lower === "xlink:href") {
+      throw new Error("$xlink:href is not supported; use $href for SVG links");
+    }
+    if (lower === "class") {
+      const base = el.getAttribute("class") ?? "";
+      return (v) => {
+        if (v != null)
+          el.setAttribute("class", (base + " " + String(v)).replace(/\s+/g, " ").trim());
+      };
+    }
+    if (lower === "text" || lower === "unsafehtml")
+      return setter(el, PROP_ALIASES[lower]);
+    const name = SVG_CASED_ATTRIBUTES.get(lower) ?? prop;
+    return (value) => {
+      if (URL_ATTRS.has(lower) && !isAllowedUrl(lower, value)) {
+        console.warn(`data-wrapper: blocked disallowed URL scheme in ${name}="${String(value)}"`);
+        return;
+      }
+      el.setAttribute(name, String(value));
+    };
   }
   if (prop === "class") {
     const base = el.className;
@@ -729,6 +812,9 @@ var wire = (el, attr, ctx, load) => {
     return;
   }
   if (token === "*") {
+    if (el.namespaceURI === "http://www.w3.org/2000/svg" && el.localName === "template" && ["for", "list", "if", "src"].includes(prop)) {
+      throw new Error(`data-wrapper: *${prop} on an SVG template is not supported yet`);
+    }
     const handler = DW_DIRECTIVES.get(prop);
     if (!handler)
       throw new Error(`Unknown directive *${prop}`);
@@ -753,14 +839,11 @@ var wire = (el, attr, ctx, load) => {
   }
 };
 var TOKENS = "@$*";
-var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var LIVE = "_live";
 var wakeNodes = (root) => {
   const nodes = [root];
   const visit = (node) => {
     for (const child of [...node.children]) {
-      if (child.namespaceURI === SVG_NAMESPACE)
-        continue;
       nodes.push(child);
       if (child.tagName === "DATA-WRAPPER")
         continue;
