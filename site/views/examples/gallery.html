@@ -15,18 +15,7 @@
         playground: `/playground?src=${encodeURIComponent(e.file)}`,
     }));
 
-    export const examples = withPlayground([
-        {
-            id: 'svg-timer',
-            title: 'SVG timer',
-            summary: 'An interactive countdown with an SVG progress ring, named tick list, and conditional completion message.',
-            preview: '/views/showcase/svg-timer.html',
-            file: '/views/showcase/svg-timer.html',
-            sourceTitle: 'svg-timer.html',
-            guide: '/svg',
-            guideLabel: 'SVG timer',
-            tags: tags('svg', 'events', 'for', 'if'),
-        },
+    const examples = withPlayground([
         {
             id: 'bind',
             title: 'Input binding',
@@ -119,6 +108,30 @@
             tags: tags('nested lists', 'cross-wrapper', 'events'),
         },
     ]);
+    const svgExamples = withPlayground([
+        {
+            id: 'svg-timer', title: 'SVG clock, timer & stopwatch',
+            summary: 'Local time, a countdown, and a stopwatch share an SVG dial with an adjustable timer bezel.',
+            preview: '/views/showcase/svg-timer.html', file: '/views/showcase/svg-timer.html', sourceTitle: 'svg-timer.html',
+            guide: '/svg#timer', guideLabel: 'SVG clock', tags: tags('svg', 'events', 'for', 'if'),
+        },
+        {
+            id: 'svg-chart', title: 'Interactive bar chart',
+            summary: 'Select a bar by pointer or keyboard, then update its value. Keyed SVG groups keep their identity.',
+            preview: '/views/showcase/svg-chart.html', file: '/views/showcase/svg-chart.html', sourceTitle: 'svg-chart.html',
+            guide: '/svg#svg-chart', guideLabel: 'SVG chart', tags: tags('svg', 'events', 'for'),
+        },
+        {
+            id: 'svg-wave', title: 'Signal lab',
+            summary: 'Adjust a live SVG path and its sample points, with a conditional grid.',
+            preview: '/views/showcase/svg-wave.html', file: '/views/showcase/svg-wave.html', sourceTitle: 'svg-wave.html',
+            guide: '/svg#svg-wave', guideLabel: 'SVG wave', tags: tags('svg', 'paths', 'if'),
+        },
+    ]);
+    export const groups = [
+        { id: 'html-examples', title: 'HTML examples', items: examples },
+        { id: 'svg-examples', title: 'SVG examples', items: svgExamples },
+    ];
 </script>
 
 <section class="doc-section examples-page" id="examples-gallery">
@@ -137,12 +150,15 @@
     </p>
     -->
 
-    <div class="examples-grid">
-        <template *list="examples">
+    <template *for="group of groups">
+      <section class="examples-group" $id="group/id">
+        <h3 $text="group/title"></h3>
+        <div class="examples-grid">
+        <template *list="group/items">
             <article class="example-card" $class="./wide?bool=example-card--wide:">
                 <span class="live-badge live-badge--corner">live</span>
                 <header>
-                    <h3 $text="./title"></h3>
+                    <h4 $text="./title"></h4>
                     <p $text="./summary"></p>
                 </header>
 
@@ -168,7 +184,9 @@
                 </footer>
             </article>
         </template>
-    </div>
+        </div>
+      </section>
+    </template>
 </section>
 
 <style>
@@ -227,7 +245,9 @@
             grid-column: 1 / -1;
         }
 
-        .example-card > header h3 {
+        .examples-group { margin-top: 2rem; }
+        .examples-group > h3 { margin-bottom: 1rem; }
+        .example-card > header h4 {
             margin: 0 0 .35rem;
             font-size: 1.15rem;
             line-height: 1.2;

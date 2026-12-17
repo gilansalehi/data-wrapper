@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>SVG timer — data-wrapper</title>
-    <meta name="description" content="Build an interactive SVG timer with data-wrapper bindings, events, lists, and conditionals.">
+    <title>Interactive SVG — data-wrapper</title>
+    <meta name="description" content="Explore interactive SVG charts, paths, and a timer using data-wrapper bindings, events, lists, and conditionals.">
     <link rel="canonical" href="https://data-wrapper.org/svg">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="manifest" href="/site.webmanifest">
@@ -12,13 +12,13 @@
     <meta name="theme-color" content="#0d1117">
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="data-wrapper">
-    <meta property="og:title" content="SVG timer — data-wrapper">
-    <meta property="og:description" content="An interactive SVG timer built with HTML bindings.">
+    <meta property="og:title" content="Interactive SVG — data-wrapper">
+    <meta property="og:description" content="Interactive SVG charts, paths, and a timer built with HTML bindings.">
     <meta property="og:url" content="https://data-wrapper.org/svg">
     <meta property="og:image" content="https://data-wrapper.org/icon-512.png">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="SVG timer — data-wrapper">
-    <meta name="twitter:description" content="An interactive SVG timer built with HTML bindings.">
+    <meta name="twitter:title" content="Interactive SVG — data-wrapper">
+    <meta name="twitter:description" content="Interactive SVG charts, paths, and a timer built with HTML bindings.">
     <meta name="twitter:image" content="https://data-wrapper.org/icon-512.png">
     <script type="importmap">{"imports":{"data-wrapper":"/dist/data-wrapper.js","state/":"/state/"}}</script>
     <script>
@@ -33,22 +33,34 @@
 <data-wrapper id="nav" src="/views/nav.html" $data-nav-open="open"></data-wrapper>
 <main class="docs-layout">
     <aside class="docs-toc" aria-label="SVG guide sections">
-        <h1>SVG timer</h1>
-        <p class="docs-subtitle">An interactive example</p>
-        <nav><ol><li><a href="#timer">Try the timer</a></li><li><a href="#svg-bindings">How it works</a></li><li><a href="#svg-source">Source</a></li></ol></nav>
+        <h1>Interactive SVG</h1>
+        <p class="docs-subtitle">Three live examples</p>
+        <nav><ol><li><a href="#timer">Clock and timer</a></li><li><a href="#svg-chart">Bar chart</a></li><li><a href="#svg-wave">Signal lab</a></li><li><a href="#svg-bindings">How it works</a></li><li><a href="#svg-source">Source</a></li></ol></nav>
         <p class="docs-sidefoot"><a href="/examples">All examples</a><br><a href="/framework#directives">Directives guide</a></p>
     </aside>
     <article class="docs-content">
         <section class="doc-section" id="timer">
-            <p class="pitch__kicker">SVG + data-wrapper</p>
-            <h2>A timer, drawn with SVG</h2>
-            <p>Choose a duration, then start the countdown. The ring, tick marks, and readout are ordinary SVG elements connected to component state.</p>
+            <h2>A clock, drawn with SVG</h2>
+            <p>See your local time, set a countdown, or start a stopwatch. In Timer mode, drag the bezel clockwise to add time or use the duration control. The ring fills clockwise as time elapses.</p>
             <data-wrapper src="/views/showcase/svg-timer.html"></data-wrapper>
+        </section>
+        <section class="doc-section" id="svg-chart">
+            <p class="pitch__kicker">SVG + data-wrapper</p>
+            <h2>Data you can touch</h2>
+            <p>Select a bar with a pointer or keyboard, then change its value. SVG event handlers and keyed rows keep the chart in sync with component state.</p>
+            <data-wrapper src="/views/showcase/svg-chart.html"></data-wrapper>
+            <data-wrapper src="/views/docs/peek.html?file=/views/showcase/svg-chart.html&title=svg-chart.html"></data-wrapper>
+        </section>
+        <section class="doc-section" id="svg-wave">
+            <h2>A path that responds</h2>
+            <p>Move the amplitude control to redraw the path and its SVG sample points. Toggle the grid to see a conditional SVG group.</p>
+            <data-wrapper src="/views/showcase/svg-wave.html"></data-wrapper>
+            <data-wrapper src="/views/docs/peek.html?file=/views/showcase/svg-wave.html&title=svg-wave.html"></data-wrapper>
         </section>
         <section class="doc-section" id="svg-bindings">
             <h2>How it works</h2>
-            <p>The progress circle binds its <code>stroke-dashoffset</code> to the time remaining. A named <code>*for</code> renders the twelve tick marks, and <code>*if</code> reveals a message when the countdown finishes. The controls use ordinary <code>@click</code> actions.</p>
-            <p>The timer stores a deadline, so it catches up when the browser resumes a background tab. Each component instance owns its state and cleans up its interval when removed.</p>
+            <p>The timer's progress circle binds its <code>stroke-dashoffset</code> to the time remaining. A named <code>*for</code> renders the twelve tick marks, and <code>*if</code> reveals a message when the countdown finishes. The controls use ordinary <code>@click</code> actions; the draggable bezel uses SVG pointer events.</p>
+            <p>The clock hands bind SVG transforms to local time. The timer uses a deadline and the stopwatch records start times, so both catch up when the browser resumes a background tab. They keep running when you switch modes. Each instance owns its state and cleans up its interval when removed.</p>
             <p>SVG templates support <code>*for</code>, <code>*list</code>, and <code>*if</code>. SVG <code>*src</code> templates and legacy <code>$xlink:href</code> bindings are not supported; use <code>$href</code> for links.</p>
             <p><a href="/framework#directives">Read about directives</a> · <a href="/playground?src=%2Fviews%2Fshowcase%2Fsvg-timer.html">Open in playground</a></p>
         </section>

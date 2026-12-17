@@ -1,0 +1,63 @@
+<script type="module" data-module="@showcase/svg-chart">
+    export default () => {
+        const labels = ['Design', 'Build', 'Test', 'Ship'];
+        let values = [55, 80, 45, 65];
+        let selected = 0;
+        const makeBars = () => values.map((value, id) => ({
+            id, label: labels[id], value, x: 35 + id * 55, y: 120 - value,
+            selected: id === selected, pressed: id === selected ? 'true' : 'false',
+            description: `${labels[id]}, ${value} points`,
+        }));
+        let bars = makeBars();
+        const refresh = () => { bars = makeBars(); };
+        return {
+            get bars() { return bars; },
+            get detail() { return `${labels[selected]}: ${values[selected]} points`; },
+            select(event) { selected = event.detail.item.id; refresh(); },
+            keySelect(event) {
+                const key = event.detail.originalEvent.key;
+                if (key !== 'Enter' && key !== ' ') return;
+                event.detail.originalEvent.preventDefault();
+                selected = event.detail.item.id; refresh();
+            },
+            increase() { values[selected] = Math.min(100, values[selected] + 10); refresh(); },
+            decrease() { values[selected] = Math.max(0, values[selected] - 10); refresh(); },
+        };
+    };
+</script>
+
+<section class="svg-chart" aria-label="Interactive SVG bar chart">
+    <p class="svg-chart__eyebrow">PROJECT ACTIVITY <span> / SELECT A BAR</span></p>
+    <svg viewBox="0 0 270 165" role="group" aria-label="Activity by project stage">
+        <line class="svg-chart__grid" x1="25" y1="20" x2="260" y2="20"></line>
+        <line class="svg-chart__grid" x1="25" y1="70" x2="260" y2="70"></line>
+        <line class="svg-chart__axis" x1="25" y1="120" x2="260" y2="120"></line>
+        <text class="svg-chart__scale" x="3" y="23">100</text><text class="svg-chart__scale" x="9" y="73">50</text><text class="svg-chart__scale" x="15" y="123">0</text>
+        <template *for="bar of bars"><g class="svg-chart__bar" $class="bar/selected?bool=is-selected:" role="button" tabindex="0" $aria-label="bar/description" $aria-pressed="bar/pressed" @click="select" @keydown="keySelect">
+            <rect $x="bar/x" $y="bar/y" width="36" $height="bar/value" rx="4"></rect>
+            <text class="svg-chart__label" $x="bar/x" y="141" $text="bar/label"></text>
+        </g></template>
+    </svg>
+    <div class="svg-chart__footer"><output aria-live="polite" $text="detail"></output><div>
+        <button type="button" @click="decrease" aria-label="Decrease selected value">−</button>
+        <button type="button" @click="increase" aria-label="Increase selected value">+</button>
+    </div></div>
+</section>
+<style>
+    @scope (.svg-chart) {
+        :scope { padding: 1rem; background: var(--bg); border: var(--border); border-radius: var(--radius); }
+        .svg-chart__eyebrow { margin: 0; color: var(--text); font: 700 .7rem var(--mono); letter-spacing: .08em; }
+        .svg-chart__eyebrow span { color: var(--muted); font-weight: 400; }
+        svg { display: block; width: 100%; max-width: 480px; margin: .5rem auto 0; overflow: visible; }
+        .svg-chart__grid { stroke: color-mix(in srgb, var(--muted) 18%, transparent); stroke-width: .6; stroke-dasharray: 2 3; }
+        .svg-chart__axis { stroke: var(--muted); stroke-width: .6; }
+        .svg-chart__scale, .svg-chart__label { fill: var(--muted); font: 8px var(--mono); }
+        .svg-chart__bar { cursor: pointer; outline: none; }
+        .svg-chart__bar rect { fill: color-mix(in srgb, var(--link) 30%, var(--surface)); }
+        .svg-chart__bar.is-selected rect, .svg-chart__bar:hover rect { fill: var(--link); }
+        .svg-chart__bar:focus-visible rect { stroke: var(--text); stroke-width: 2; }
+        .svg-chart__footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: var(--border); padding-top: .75rem; font-size: .85rem; }
+        button { min-width: 2rem; padding: .3rem .55rem; border: var(--border); border-radius: var(--radius); background: var(--control-bg); color: var(--text); cursor: pointer; }
+        button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    }
+</style>

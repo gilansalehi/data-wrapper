@@ -1,0 +1,49 @@
+<script type="module" data-module="@showcase/svg-wave">
+    export default () => {
+        let amplitude = 40;
+        let grid = true;
+        const sample = () => Array.from({ length: 13 }, (_, id) => ({
+            id, x: 15 + id * 20,
+            y: 65 - Math.sin(id * Math.PI / 6) * amplitude,
+        }));
+        let points = sample();
+        return {
+            get amplitude() { return amplitude; },
+            get points() { return points; },
+            get path() { return points.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' '); },
+            get grid() { return grid; },
+            get gridPressed() { return grid ? 'true' : 'false'; },
+            adjust(event) { amplitude = Number(event.detail.originalEvent.target.value); points = sample(); },
+            toggleGrid() { grid = !grid; },
+        };
+    };
+</script>
+<section class="svg-wave" aria-label="Interactive SVG wave">
+    <div class="svg-wave__heading"><p>SIGNAL LAB <span> / LIVE PATH</span></p><output $text="amplitude" aria-label="Amplitude"></output></div>
+    <svg viewBox="0 0 270 130" role="img" aria-label="Sine wave with adjustable amplitude">
+        <template *if="grid"><g class="svg-wave__grid">
+            <line x1="15" y1="25" x2="255" y2="25"></line><line x1="15" y1="65" x2="255" y2="65"></line><line x1="15" y1="105" x2="255" y2="105"></line>
+        </g></template>
+        <path class="svg-wave__line" $d="path"></path>
+        <template *for="point of points"><circle class="svg-wave__point" $cx="point/x" $cy="point/y" r="2.7"></circle></template>
+    </svg>
+    <div class="svg-wave__controls"><label>Amplitude <input type="range" min="0" max="55" step="1" $value="amplitude" @input="adjust"></label>
+        <button type="button" @click="toggleGrid" $aria-pressed="gridPressed">Grid</button></div>
+</section>
+<style>
+    @scope (.svg-wave) {
+        :scope { padding: 1rem; background: var(--bg); border: var(--border); border-radius: var(--radius); }
+        .svg-wave__heading { display: flex; justify-content: space-between; align-items: center; font: 700 .7rem var(--mono); letter-spacing: .08em; }
+        .svg-wave__heading p { margin: 0; } .svg-wave__heading span { color: var(--muted); font-weight: 400; }
+        .svg-wave__heading output { color: var(--link); font-size: 1rem; }
+        svg { display: block; width: 100%; max-width: 480px; margin: .5rem auto; }
+        .svg-wave__grid line { stroke: color-mix(in srgb, var(--muted) 25%, transparent); stroke-width: .7; stroke-dasharray: 2 3; }
+        .svg-wave__line { fill: none; stroke: var(--link); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+        .svg-wave__point { fill: var(--bg); stroke: var(--link); stroke-width: 1.5; }
+        .svg-wave__controls { display: flex; gap: .8rem; align-items: center; justify-content: space-between; border-top: var(--border); padding-top: .75rem; font-size: .85rem; }
+        label { display: flex; align-items: center; gap: .5rem; min-width: 0; } input { min-width: 0; width: min(25vw, 10rem); accent-color: var(--link); }
+        button { border: var(--border); border-radius: var(--radius); padding: .35rem .6rem; background: var(--control-bg); color: var(--text); cursor: pointer; }
+        button[aria-pressed="true"] { border-color: var(--link); color: var(--link); }
+        :is(button, input):focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    }
+</style>
