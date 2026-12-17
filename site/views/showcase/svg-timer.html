@@ -2,12 +2,10 @@
     import { flush } from 'data-wrapper';
 
     export default ({ cleanup }) => {
-        let mode = 'clock';
-        let now = Date.now();
-        let duration = 60_000, remaining = duration, deadline = 0;
-        let timerRunning = false, done = false;
-        let elapsed = 0, started = 0, stopwatchRunning = false;
-        let drag = null;
+        let now = Date.now(), analog = true, session = false, running = false;
+        let flagged = false, duration = 0, remaining = 0, deadline = 0, done = false;
+        let elapsed = 0, started = 0, drag = null;
+        let settingsOpen = false, skin = 'classic', tone = 'silent', hourFormat = 'locale', audio = null;
         const maxSeconds = 12 * 60 * 60;
         const circumference = 2 * Math.PI * 82;
         const ticks = Array.from({ length: 12 }, (_, id) => {
@@ -17,89 +15,178 @@
         });
         const pad = n => String(n).padStart(2, '0');
         const formatTimer = ms => {
-            const seconds = Math.ceil(ms / 1000);
-            const hours = Math.floor(seconds / 3600);
+            const seconds = Math.ceil(ms / 1000), hours = Math.floor(seconds / 3600);
             const minutes = Math.floor(seconds / 60) % 60;
             return hours ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${minutes}:${pad(seconds % 60)}`;
         };
         const formatStopwatch = ms => {
-            const seconds = Math.floor(ms / 1000);
-            const hours = Math.floor(seconds / 3600);
+            const seconds = Math.floor(ms / 1000), hours = Math.floor(seconds / 3600);
             const minutes = Math.floor(seconds / 60) % 60;
             const time = hours ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${minutes}:${pad(seconds % 60)}`;
             return `${time}.${Math.floor(ms % 1000 / 100)}`;
         };
-        const stopwatchTime = () => elapsed + (stopwatchRunning ? now - started : 0);
+        const isTimer = () => flagged && duration > 0;
+        const stopwatchTime = () => elapsed + (running && !isTimer() ? now - started : 0);
+        const clockFormatter = () => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', ...(hourFormat === 'locale' ? {} : { hour12: hourFormat === '12' }) });
+        const clockParts = () => clockFormatter().formatToParts(new Date(now));
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const city = !timeZone || /^(?:UTC|GMT|Etc\/)/i.test(timeZone)
+            ? 'Local time' : timeZone.split('/').pop().replaceAll('_', ' ');
+        const canSetFlag = () => !(session && running && !isTimer());
+        const showClockPeriod = () => !analog && !session && !drag && clockParts().some(part => part.type === 'dayPeriod');
+        const progressOffset = ms => {
+            const lap = ms % 3_600_000;
+            return circumference * (1 - (ms > 0 && lap === 0 ? 1 : lap / 3_600_000));
+        };
+        const wedgePath = (ms, timer) => {
+            // A timer uses the bezel's one-hour scale; the stopwatch follows
+            // its seconds, minutes, then hours as it reaches each new scale.
+            const scale = timer ? 3_600_000 : ms < 60_000 ? 60_000 : ms < 3_600_000 ? 3_600_000 : 43_200_000;
+            const lap = ms % scale;
+            const fraction = ms > 0 && lap === 0 ? 1 : lap / scale;
+            if (fraction === 0) return '';
+            const sweep = timer ? 0 : 1;
+            if (fraction === 1) return `M 100 100 L 100 18 A 82 82 0 1 ${sweep} 100 182 A 82 82 0 1 ${sweep} 100 18 Z`;
+            const angle = fraction * 2 * Math.PI * (timer ? -1 : 1);
+            const x = 100 + 82 * Math.sin(angle), y = 100 - 82 * Math.cos(angle);
+            return `M 100 100 L 100 18 A 82 82 0 ${fraction > 0.5 ? 1 : 0} ${sweep} ${x} ${y} Z`;
+        };
+        // Audio is armed by a user gesture; it may still be unavailable when
+        // a browser suspends a background page, so the visual status is primary.
+        const armAudio = () => {
+            if (tone === 'silent') return null;
+            try {
+                const Audio = window.AudioContext || window.webkitAudioContext;
+                if (!Audio) return null;
+                audio ||= new Audio();
+                if (audio.state === 'suspended') audio.resume().catch(() => {});
+                return audio;
+            } catch { return null; }
+        };
+        const playTone = () => {
+            const ctx = armAudio();
+            if (!ctx) return;
+            try {
+                const notes = tone === 'chime' ? [660, 880] : tone === 'pulse' ? [520, 520, 520] : [880];
+                for (const [index, frequency] of notes.entries()) {
+                    const start = ctx.currentTime + index * .22;
+                    const oscillator = ctx.createOscillator(), gain = ctx.createGain();
+                    oscillator.type = 'sine'; oscillator.frequency.value = frequency;
+                    gain.gain.setValueAtTime(0.0001, start);
+                    gain.gain.exponentialRampToValueAtTime(.12, start + .02);
+                    gain.gain.exponentialRampToValueAtTime(.0001, start + .2);
+                    oscillator.connect(gain); gain.connect(ctx.destination);
+                    oscillator.start(start); oscillator.stop(start + .21);
+                }
+            } catch { /* The visual completion state remains available if audio fails. */ }
+        };
         const update = () => {
             const previousSecond = Math.floor(now / 1000);
             let finished = false;
             now = Date.now();
-            if (timerRunning) {
+            if (running && isTimer()) {
                 remaining = Math.max(0, deadline - now);
-                if (remaining === 0) { timerRunning = false; done = true; finished = true; }
+                if (remaining === 0) { running = false; done = true; finished = true; playTone(); }
             }
-            if ((mode === 'clock' && Math.floor(now / 1000) !== previousSecond)
-                || (mode === 'timer' && (timerRunning || finished))
-                || (mode === 'stopwatch' && stopwatchRunning)) flush();
+            if ((running && session) || finished || (!session && Math.floor(now / 1000) !== previousSecond)) flush();
         };
         const interval = setInterval(update, 100);
         document.addEventListener('visibilitychange', update);
-        cleanup(() => { clearInterval(interval); document.removeEventListener('visibilitychange', update); });
+        cleanup(() => {
+            clearInterval(interval); document.removeEventListener('visibilitychange', update);
+            if (audio) audio.close().catch(() => {});
+        });
         const choose = seconds => {
-            duration = Math.max(0, Math.min(maxSeconds, seconds)) * 1000; remaining = duration;
-            timerRunning = false; done = false;
+            duration = Math.max(0, Math.min(maxSeconds, seconds)) * 1000;
+            remaining = duration; flagged = true; running = false; session = false; done = false; elapsed = 0;
         };
-        const pointerAngle = event => {
-            const rect = event.currentTarget.ownerSVGElement.getBoundingClientRect();
-            return Math.atan2(event.clientX - (rect.left + rect.width / 2), -(event.clientY - (rect.top + rect.height / 2)));
+        const angleOf = pointer => {
+            const rect = pointer.currentTarget.ownerSVGElement.getBoundingClientRect();
+            return Math.atan2(pointer.clientX - (rect.left + rect.width / 2), -(pointer.clientY - (rect.top + rect.height / 2)));
         };
         return {
             ticks,
-            get isClock() { return mode === 'clock'; },
-            get isTimer() { return mode === 'timer'; },
-            get showControls() { return mode !== 'clock'; },
-            get clockPressed() { return String(mode === 'clock'); },
-            get timerPressed() { return String(mode === 'timer'); },
-            get stopwatchPressed() { return String(mode === 'stopwatch'); },
-            get time() {
-                if (mode === 'clock') return new Date(now).toLocaleTimeString();
-                return mode === 'timer' ? formatTimer(remaining) : formatStopwatch(stopwatchTime());
+            get showHands() { return !session && analog && !drag; },
+            get showClockPeriod() { return showClockPeriod(); },
+            get clockDigits() { return clockParts().filter(part => part.type !== 'dayPeriod').map(part => part.value).join('').trim(); },
+            get clockPeriod() { return clockParts().find(part => part.type === 'dayPeriod')?.value || ''; },
+            get showCenter() { return !!drag || (!analog && !showClockPeriod()); },
+            get showWedge() { return session && analog && !drag; },
+            get showTimingHands() { return session && analog && !drag; },
+            get showProgress() { return session; },
+            get showDone() { return flagged && done; },
+            get showFlag() { return canSetFlag(); },
+            get showReset() { return session; },
+            get faceLabel() { return drag || (session && isTimer()) ? 'Timer' : session ? 'Stopwatch' : city; },
+            get display() {
+                if (drag) return formatTimer(duration);
+                if (!session) return hourFormat === 'locale' ? new Date(now).toLocaleTimeString() : clockFormatter().format(new Date(now));
+                return isTimer() ? formatTimer(remaining) : formatStopwatch(stopwatchTime());
             },
+            get readoutLabel() { return drag ? 'Timer duration' : !session ? 'Current time' : isTimer() ? 'Time remaining' : 'Stopwatch elapsed'; },
+            get status() { return drag ? 'Setting timer' : done ? 'Time is up' : session ? (running ? 'Running' : 'Paused') : isTimer() ? `Timer set · ${formatTimer(duration)}` : 'Local time'; },
+            get clockToggleLabel() { return analog ? 'Show digital display' : 'Show analog display'; },
+            get isAnalog() { return analog; },
+            get isDigital() { return !analog; },
+            get isRunning() { return running; },
+            get isStopped() { return !running; },
+            get runLabel() { return running ? 'Pause' : 'Start'; },
+            get skin() { return skin; },
+            get tone() { return tone; },
+            get hourFormat() { return hourFormat; },
+            get settingsOpen() { return settingsOpen; },
+            get settingsExpanded() { return String(settingsOpen); },
             get hourHand() { const d = new Date(now); return `rotate(${(d.getHours() % 12) * 30 + d.getMinutes() / 2} 100 100)`; },
             get minuteHand() { const d = new Date(now); return `rotate(${d.getMinutes() * 6 + d.getSeconds() / 10} 100 100)`; },
             get secondHand() { return `rotate(${new Date(now).getSeconds() * 6} 100 100)`; },
-            get offset() { return mode === 'timer' ? circumference * (duration ? remaining / duration : 1) : circumference * (1 - (stopwatchTime() % 60_000) / 60_000); },
+            get timingHourHand() { const ms = isTimer() ? -remaining : stopwatchTime(); return `rotate(${ms / 3_600_000 * 30} 100 100)`; },
+            get timingMinuteHand() { const ms = isTimer() ? -remaining : stopwatchTime(); return `rotate(${ms / 60_000 * 6} 100 100)`; },
+            get timingSecondHand() { const ms = isTimer() ? -remaining : stopwatchTime(); return `rotate(${ms / 1000 * 6} 100 100)`; },
+            get offset() { return progressOffset(isTimer() ? remaining : stopwatchTime()); },
+            get countdownProgress() { return String(isTimer()); },
+            get wedge() { return wedgePath(isTimer() ? remaining : stopwatchTime(), isTimer()); },
             get dialMinutes() { return duration / 60_000; },
             get dialLabel() { return formatTimer(duration); },
-            get bezelX() { return 100 + 82 * Math.sin(duration / 3_600_000 * 2 * Math.PI); },
-            get bezelY() { return 100 - 82 * Math.cos(duration / 3_600_000 * 2 * Math.PI); },
-            get status() { return mode === 'clock' ? 'Local time' : mode === 'timer' ? (done ? 'Time is up' : timerRunning ? 'Running' : 'Paused') : stopwatchRunning ? 'Running' : 'Paused'; },
-            get readoutLabel() { return mode === 'clock' ? 'Current time' : mode === 'timer' ? 'Time remaining' : 'Stopwatch elapsed'; },
-            get showDone() { return mode === 'timer' && done; },
-            get startDisabled() { return mode === 'timer' ? timerRunning || remaining <= 0 : stopwatchRunning; },
-            get pauseDisabled() { return mode === 'timer' ? !timerRunning : !stopwatchRunning; },
-            clock() { drag = null; now = Date.now(); mode = 'clock'; },
-            timer() { update(); mode = 'timer'; },
-            stopwatch() { drag = null; update(); mode = 'stopwatch'; },
-            short() { choose(15); }, minute() { choose(60); }, long() { choose(300); },
-            setDuration(event) { choose(Number(event.detail.originalEvent.target.value) * 60); },
+            // Once a countdown starts, the flag marks its destination at noon.
+            get bezelX() { const ms = session && isTimer() ? 0 : duration; return 100 - 82 * Math.sin(ms / 3_600_000 * 2 * Math.PI); },
+            get bezelY() { const ms = session && isTimer() ? 0 : duration; return 100 - 82 * Math.cos(ms / 3_600_000 * 2 * Math.PI); },
+            get runDisabled() { return !running && isTimer() && remaining <= 0; },
+            toggleClock() { analog = !analog; },
+            toggleSettings() { settingsOpen = !settingsOpen; },
+            setSkin(event) { skin = event.detail.originalEvent.target.value; },
+            setTone(event) { tone = event.detail.originalEvent.target.value; armAudio(); },
+            setHourFormat(event) { hourFormat = event.detail.originalEvent.target.value; },
+            previewTone() { playTone(); },
+            dialKey(event) {
+                const keyEvent = event.detail.originalEvent;
+                if (!canSetFlag()) return;
+                const adjustments = { ArrowUp: 60, ArrowRight: 60, ArrowDown: -60, ArrowLeft: -60, PageUp: 300, PageDown: -300 };
+                if (!(keyEvent.key in adjustments) && keyEvent.key !== 'Home' && keyEvent.key !== 'End') return;
+                keyEvent.preventDefault();
+                const current = session && isTimer() ? (running ? Math.max(0, deadline - Date.now()) : remaining) : duration;
+                const seconds = keyEvent.key === 'Home' ? 0 : keyEvent.key === 'End' ? maxSeconds : Math.round(current / 60_000) * 60 + adjustments[keyEvent.key];
+                choose(seconds);
+            },
             dialDown(event) {
                 const pointer = event.detail.originalEvent;
-                if (drag || pointer.button !== 0) return;
-                if (timerRunning) { remaining = Math.max(0, deadline - Date.now()); choose(remaining / 1000); }
+                if (drag || pointer.button !== 0 || !canSetFlag()) return;
+                if (session && isTimer()) {
+                    if (running) remaining = Math.max(0, deadline - Date.now());
+                    choose(remaining / 1000);
+                }
                 pointer.currentTarget.setPointerCapture(pointer.pointerId);
-                drag = { id: pointer.pointerId, angle: pointerAngle(pointer), seconds: duration / 1000 };
+                drag = { id: pointer.pointerId, angle: angleOf(pointer), seconds: flagged ? duration / 1000 : 0 };
             },
             dialMove(event) {
                 const pointer = event.detail.originalEvent;
                 if (!drag || pointer.pointerId !== drag.id) return;
-                const angle = pointerAngle(pointer);
+                const angle = angleOf(pointer);
                 let delta = angle - drag.angle;
                 if (delta > Math.PI) delta -= 2 * Math.PI;
                 if (delta < -Math.PI) delta += 2 * Math.PI;
-                drag.seconds = Math.max(0, Math.min(maxSeconds, drag.seconds + delta / (2 * Math.PI) * 3600));
+                drag.seconds = Math.max(0, Math.min(maxSeconds, drag.seconds - delta / (2 * Math.PI) * 3600));
                 drag.angle = angle;
-                choose(Math.round(drag.seconds / 15) * 15);
+                choose(Math.round(drag.seconds / 60) * 60);
             },
             dialEnd(event) {
                 const pointer = event.detail.originalEvent;
@@ -107,99 +194,120 @@
                 if (pointer.currentTarget.hasPointerCapture(pointer.pointerId)) pointer.currentTarget.releasePointerCapture(pointer.pointerId);
                 drag = null;
             },
-            start() {
+            toggleRun() {
                 now = Date.now();
-                if (mode === 'timer' && !timerRunning && remaining > 0) { deadline = now + remaining; timerRunning = true; }
-                if (mode === 'stopwatch' && !stopwatchRunning) { started = now; stopwatchRunning = true; }
+                if (running) {
+                    if (isTimer()) { remaining = Math.max(0, deadline - now); done = remaining === 0; }
+                    else elapsed += now - started;
+                    running = false;
+                } else {
+                    if (isTimer() && remaining <= 0) return;
+                    session = true; running = true;
+                    if (isTimer()) { deadline = now + remaining; armAudio(); }
+                    else started = now;
+                }
             },
-            pause() {
-                now = Date.now();
-                if (mode === 'timer' && timerRunning) { remaining = Math.max(0, deadline - now); timerRunning = false; done = remaining === 0; }
-                if (mode === 'stopwatch' && stopwatchRunning) { elapsed += now - started; stopwatchRunning = false; }
-            },
-            reset() {
-                if (mode === 'timer') { timerRunning = false; remaining = duration; done = false; }
-                if (mode === 'stopwatch') { stopwatchRunning = false; elapsed = 0; }
-            },
+            reset() { running = false; session = false; done = false; elapsed = duration = remaining = 0; now = Date.now(); },
         };
     };
 </script>
 
-<section class="svg-timer" aria-label="Clock, timer and stopwatch">
-    <div class="svg-timer__modes" role="group" aria-label="Choose a mode">
-        <button type="button" @click="clock" $aria-pressed="clockPressed">Time</button>
-        <button type="button" @click="timer" $aria-pressed="timerPressed">Timer</button>
-        <button type="button" @click="stopwatch" $aria-pressed="stopwatchPressed">Stopwatch</button>
-    </div>
+<section class="svg-timer" $data-skin="skin" aria-label="Clock and timer widget">
     <div class="svg-timer__dial">
-        <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+        <svg class="svg-timer__face" viewBox="0 0 200 200" role="group" aria-label="Timer dial">
+            <circle class="svg-timer__surface" cx="100" cy="100" r="79"></circle>
             <circle class="svg-timer__track" cx="100" cy="100" r="82"></circle>
-            <template *if="showControls"><circle class="svg-timer__progress" cx="100" cy="100" r="82" stroke-dasharray="515.221195" $stroke-dashoffset="offset"></circle></template>
-            <template *for="tick of ticks"><line class="svg-timer__tick"
-                $x1="tick/x1" $y1="tick/y1" $x2="tick/x2" $y2="tick/y2"></line></template>
-            <template *if="isClock"><g class="svg-timer__hands">
+            <template *if="showWedge"><path class="svg-timer__wedge" $d="wedge"></path></template>
+            <template *if="showProgress"><circle class="svg-timer__progress" cx="100" cy="100" r="82" stroke-dasharray="515.221195" $stroke-dashoffset="offset" $data-countdown="countdownProgress"></circle></template>
+            <template *for="tick of ticks"><line class="svg-timer__tick" $x1="tick/x1" $y1="tick/y1" $x2="tick/x2" $y2="tick/y2"></line></template>
+            <template *if="isDigital"><text class="svg-timer__face-label" x="100" y="65" text-anchor="middle" $text="faceLabel"></text></template>
+            <template *if="showHands"><g class="svg-timer__hands">
                 <line x1="100" y1="100" x2="100" y2="62" $transform="hourHand"></line>
                 <line x1="100" y1="100" x2="100" y2="48" $transform="minuteHand"></line>
                 <line class="svg-timer__second" x1="100" y1="108" x2="100" y2="43" $transform="secondHand"></line>
                 <circle cx="100" cy="100" r="3"></circle>
             </g></template>
-            <template *if="showControls"><text class="svg-timer__time" x="100" y="105" text-anchor="middle" $text="time"></text></template>
+            <template *if="showTimingHands"><g class="svg-timer__timing-hands">
+                <line class="svg-timer__timing-hour" x1="100" y1="100" x2="100" y2="63" $transform="timingHourHand"></line>
+                <line class="svg-timer__timing-minute" x1="100" y1="100" x2="100" y2="51" $transform="timingMinuteHand"></line>
+                <line class="svg-timer__timing-second" x1="100" y1="108" x2="100" y2="37" $transform="timingSecondHand"></line>
+                <circle cx="100" cy="100" r="3"></circle>
+            </g></template>
+            <template *if="showCenter"><text class="svg-timer__time" x="100" y="100" text-anchor="middle" $text="display"></text></template>
+            <template *if="showClockPeriod"><g><text class="svg-timer__time" x="100" y="100" text-anchor="middle" $text="clockDigits"></text><text class="svg-timer__period" x="100" y="122" text-anchor="middle" $text="clockPeriod"></text></g></template>
             <template *if="showDone"><text class="svg-timer__done" x="100" y="129" text-anchor="middle">TIME IS UP</text></template>
-            <template *if="isTimer"><g class="svg-timer__bezel" @pointerdown="dialDown" @pointermove="dialMove" @pointerup="dialEnd" @pointercancel="dialEnd" @lostpointercapture="dialEnd">
+            <template *if="showFlag"><g class="svg-timer__bezel" role="slider" tabindex="0" aria-label="Timer duration" aria-description="Use arrow keys for one minute, Page Up or Page Down for five minutes, Home for zero, or End for twelve hours." aria-valuemin="0" aria-valuemax="720" $aria-valuenow="dialMinutes" $aria-valuetext="dialLabel" @keydown="dialKey" @pointerdown="dialDown" @pointermove="dialMove" @pointerup="dialEnd" @pointercancel="dialEnd" @lostpointercapture="dialEnd">
                 <circle class="svg-timer__hit" cx="100" cy="100" r="82"></circle>
                 <circle class="svg-timer__handle" $cx="bezelX" $cy="bezelY" r="6"></circle>
             </g></template>
         </svg>
+        <button class="svg-timer__radial svg-timer__start" type="button" @click="toggleRun" $disabled="runDisabled" $aria-label="runLabel" $title="runLabel">
+            <template *if="isStopped"><svg class="svg-timer__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5v14l11-7z"></path></svg></template>
+            <template *if="isRunning"><svg class="svg-timer__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"></path></svg></template>
+        </button>
+        <template *if="showReset"><button class="svg-timer__radial svg-timer__reset" type="button" @click="reset" aria-label="Reset" title="Reset">
+            <svg class="svg-timer__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v5h5M5 9a8 8 0 1 1-.2 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </button></template>
+        <button class="svg-timer__radial svg-timer__toggle" type="button" @click="toggleClock" $aria-label="clockToggleLabel" $title="clockToggleLabel">
+            <template *if="isAnalog"><svg class="svg-timer__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"></circle><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg></template>
+            <template *if="isDigital"><svg class="svg-timer__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><text x="12" y="16" text-anchor="middle" fill="currentColor" font-family="monospace" font-size="11" font-weight="700">12</text></svg></template>
+        </button>
+        <button class="svg-timer__radial svg-timer__settings-toggle" type="button" @click="toggleSettings" $aria-expanded="settingsExpanded" aria-label="Settings" title="Settings">
+            <svg class="svg-timer__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42m0-12.72-1.42 1.42m-9.88 9.88-1.42 1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor"></circle></svg>
+        </button>
     </div>
-    <template *if="isTimer"><p class="svg-timer__hint">Drag clockwise to add time · one turn = 1 hour</p></template>
-    <p class="svg-timer__status"><span class="svg-timer__dot" aria-hidden="true"></span><span aria-live="polite" $text="status"></span> · <output $aria-label="readoutLabel" $text="time"></output></p>
-    <template *if="isTimer"><div class="svg-timer__presets" aria-label="Choose a duration">
-        <button type="button" @click="short">15 sec</button>
-        <button type="button" @click="minute">1 min</button>
-        <button type="button" @click="long">5 min</button>
+    <template *if="settingsOpen"><div class="svg-timer__settings-panel">
+        <label>Face style <select class="form-control" $value="skin" @change="setSkin"><option value="classic">Classic</option><option value="midnight">Midnight</option><option value="ivory">Ivory</option></select></label>
+        <label>Clock format <select class="form-control" $value="hourFormat" @change="setHourFormat"><option value="locale">System default</option><option value="12">12-hour</option><option value="24">24-hour</option></select></label>
+        <label>Timer sound <select class="form-control" $value="tone" @change="setTone"><option value="silent">Silent</option><option value="bell">Bell</option><option value="chime">Chime</option><option value="pulse">Pulse</option></select></label>
+        <button class="form-control" type="button" @click="previewTone">Preview sound</button>
     </div></template>
-    <template *if="isTimer"><label class="svg-timer__duration">Set duration <input type="range" min="0" max="720" step="0.25" $value="dialMinutes" $aria-valuetext="dialLabel" @input="setDuration"><span $text="dialLabel"></span></label></template>
-    <template *if="showControls"><div class="svg-timer__controls">
-        <button class="svg-timer__primary" type="button" @click="start" $disabled="startDisabled">Start</button>
-        <button type="button" @click="pause" $disabled="pauseDisabled">Pause</button>
-        <button type="button" @click="reset">Reset</button>
-    </div></template>
+    <div class="sr-only"><span aria-live="polite" $text="status"></span><output aria-live="off" $aria-label="readoutLabel" $text="display"></output></div>
 </section>
 
 <style>
     @scope (.svg-timer) {
-        :scope { padding: 1.5rem; border: var(--border); border-radius: var(--radius); background: var(--surface); text-align: center; }
-        .svg-timer__dial { width: min(100%, 220px); margin: 0 auto; }
-        svg { display: block; width: 100%; overflow: visible; }
+        :scope { --watch-face: var(--surface); --watch-ink: var(--text); --watch-muted: var(--muted); --watch-accent: var(--link); padding: 1.5rem; border: var(--border); border-radius: var(--radius); background: var(--surface); text-align: center; }
+        :scope[data-skin="midnight"] { --watch-face: #17223b; --watch-ink: #f7f8fc; --watch-muted: #b3c3da; --watch-accent: #9bcaff; }
+        :scope[data-skin="ivory"] { --watch-face: #f6eedf; --watch-ink: #27251f; --watch-muted: #5c564b; --watch-accent: #235e8c; }
+        .svg-timer__dial { position: relative; width: min(100%, 350px); aspect-ratio: 1; margin: 0 auto; }
+        .svg-timer__face { display: block; position: absolute; width: 76%; left: 5%; top: 12%; overflow: visible; }
+        .svg-timer__surface { fill: var(--watch-face); }
         .svg-timer__track, .svg-timer__progress { fill: none; stroke-width: 8; }
         .svg-timer__track { stroke: color-mix(in srgb, var(--muted) 20%, transparent); }
+        .svg-timer__wedge { fill: color-mix(in srgb, var(--err) 28%, transparent); pointer-events: none; }
         .svg-timer__progress { stroke: var(--link); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 100px 100px; transition: stroke-dashoffset .12s linear; }
-        .svg-timer__tick { stroke: var(--muted); stroke-width: 1.5; }
-        .svg-timer__time { fill: var(--text); font: 600 32px var(--mono); dominant-baseline: middle; }
+        .svg-timer__progress[data-countdown="true"] { transform: scaleX(-1) rotate(-90deg); }
+        .svg-timer__tick { stroke: var(--watch-muted); stroke-width: 1.5; }
+        .svg-timer__face-label { fill: var(--watch-muted); font: 600 8px var(--sans); dominant-baseline: middle; pointer-events: none; }
+        .svg-timer__time { fill: var(--watch-ink); font: 600 21px var(--mono); dominant-baseline: middle; }
+        .svg-timer__period { fill: var(--watch-muted); font: 600 9px var(--mono); dominant-baseline: middle; }
         .svg-timer__done { fill: var(--link); font: 700 8px var(--sans); letter-spacing: .12em; }
-        .svg-timer__status { color: var(--muted); font-size: .85rem; }
-        .svg-timer__hint { margin: .25rem 0 0; color: var(--muted); font-size: .75rem; }
-        .svg-timer__status output, .svg-timer__duration span { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-        .svg-timer__status output { display: inline-block; min-width: 11ch; text-align: left; }
-        .svg-timer__dot { display: inline-block; width: .45rem; height: .45rem; border-radius: 50%; background: var(--link); margin-right: .4rem; }
-        .svg-timer__hands line { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
-        .svg-timer__hands line.svg-timer__second { stroke: var(--link); stroke-width: 1.5; }
-        .svg-timer__hands circle { fill: var(--link); }
+        .svg-timer__hands line, .svg-timer__timing-hands line { stroke: var(--watch-ink); stroke-width: 3; stroke-linecap: round; }
+        .svg-timer__hands line.svg-timer__second { stroke: var(--watch-accent); stroke-width: 1.5; }
+        .svg-timer__timing-hands line.svg-timer__timing-second { stroke: var(--err); stroke-width: 1.5; }
+        .svg-timer__hands circle, .svg-timer__timing-hands circle { fill: var(--watch-accent); }
+        .svg-timer__timing-hands { pointer-events: none; }
         .svg-timer__hit { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke; }
         .svg-timer__bezel { cursor: grab; touch-action: none; }
         .svg-timer__bezel:active { cursor: grabbing; }
+        .svg-timer__bezel:focus { outline: none; }
+        .svg-timer__bezel:focus-visible .svg-timer__handle { stroke: var(--text); stroke-width: 3; }
         .svg-timer__handle { fill: var(--link); stroke: var(--bg); stroke-width: 2; }
-        .svg-timer__duration { display: flex; align-items: center; justify-content: center; gap: .55rem; margin: .8rem auto 0; color: var(--muted); font-size: .8rem; }
-        .svg-timer__duration input { width: min(35vw, 11rem); accent-color: var(--link); }
-        .svg-timer__modes, .svg-timer__presets, .svg-timer__controls { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
-        .svg-timer__modes { margin: 0 0 1rem; }
         button { border: var(--border); border-radius: var(--radius); padding: .45rem .8rem; background: var(--control-bg); color: var(--text); font: inherit; cursor: pointer; }
         button:hover:not(:disabled) { background: var(--control-hover); }
-        button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+        button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
         button:disabled { opacity: .45; cursor: default; }
-        .svg-timer__modes button[aria-pressed="true"] { color: var(--link); border-color: var(--link); }
-        .svg-timer__primary { background: var(--link); color: white; }
-        .svg-timer__primary:hover:not(:disabled) { background: color-mix(in srgb, var(--link) 80%, black); }
+        /* Angles are measured clockwise from noon; each half-hour slot is 30 degrees apart. */
+        .svg-timer__radial { --control-radius: 42%; position: absolute; left: calc(43% + var(--control-radius) * sin(var(--angle))); top: calc(50% - var(--control-radius) * cos(var(--angle))); transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+        .svg-timer__icon { display: block; width: 21px; height: 21px; }
+        .svg-timer__start { --angle: 45deg; background: var(--link); color: white; }
+        .svg-timer__start:hover:not(:disabled) { background: color-mix(in srgb, var(--link) 80%, black); }
+        .svg-timer__reset { --angle: 75deg; }
+        .svg-timer__toggle { --angle: 225deg; }
+        .svg-timer__settings-toggle { --angle: 135deg; }
+        .svg-timer__settings-panel { display: flex; justify-content: center; align-items: end; flex-wrap: wrap; gap: .65rem; margin: .6rem 0; }
+        .svg-timer__settings-panel label { display: grid; gap: .25rem; margin: 0; color: var(--muted); font-size: .8rem; text-align: left; }
         @media (prefers-reduced-motion: reduce) { .svg-timer__progress { transition: none; } }
     }
 </style>

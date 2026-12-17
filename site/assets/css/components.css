@@ -6,6 +6,28 @@
 
 /* ── Buttons — <a> and <button> share one look ── */
 
+/* Compact controls that line up when buttons and fields share a row. */
+.form-control {
+    box-sizing: border-box;
+    min-height: 2.5rem;
+    margin: 0;
+    padding: .5rem .75rem;
+    border: var(--border-strong);
+    border-radius: var(--radius);
+    background-color: var(--control-bg);
+    color: var(--text);
+    font: 400 .9rem/1.2 var(--sans);
+}
+
+select.form-control {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: right 1rem center, right .7rem center;
+    background-size: .3rem .3rem;
+    background-repeat: no-repeat;
+}
+
 .btn {
     display: inline-flex;
     align-items: center;

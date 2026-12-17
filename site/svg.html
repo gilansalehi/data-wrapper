@@ -41,7 +41,8 @@
     <article class="docs-content">
         <section class="doc-section" id="timer">
             <h2>A clock, drawn with SVG</h2>
-            <p>See your local time, set a countdown, or start a stopwatch. In Timer mode, drag the bezel clockwise to add time or use the duration control. The ring fills clockwise as time elapses.</p>
+            <p>Start with your local time. Press Start for a stopwatch, or drag the bezel flag counterclockwise to set a timer in minutes. Use the radial controls to start, pause, reset, switch displays, or open settings.</p>
+            <p>The clock face names the city associated with your browser's time zone. This is a time-zone reference city, which may differ from your nearest city.</p>
             <data-wrapper src="/views/showcase/svg-timer.html"></data-wrapper>
         </section>
         <section class="doc-section" id="svg-chart">
@@ -59,8 +60,9 @@
         </section>
         <section class="doc-section" id="svg-bindings">
             <h2>How it works</h2>
-            <p>The timer's progress circle binds its <code>stroke-dashoffset</code> to the time remaining. A named <code>*for</code> renders the twelve tick marks, and <code>*if</code> reveals a message when the countdown finishes. The controls use ordinary <code>@click</code> actions; the draggable bezel uses SVG pointer events.</p>
-            <p>The clock hands bind SVG transforms to local time. The timer uses a deadline and the stopwatch records start times, so both catch up when the browser resumes a background tab. They keep running when you switch modes. Each instance owns its state and cleans up its interval when removed.</p>
+            <p>The progress circle binds its <code>stroke-dashoffset</code> to elapsed stopwatch time or remaining timer time; each full turn represents one hour, placing the timer flag on the same scale. A named <code>*for</code> renders the twelve tick marks, and <code>*if</code> reveals a message when the countdown finishes. The play/pause and reset controls use ordinary <code>@click</code> actions; the draggable bezel uses SVG pointer events.</p>
+            <p>The clock hands bind SVG transforms to local time; timing hands show hours, minutes, and seconds. The stopwatch's red sector follows the second hand for its first minute, the minute hand for its first hour, and then the hour hand. Once a timer starts, the flag marks its destination at noon; the sector shows the remaining time on the bezel's one-hour scale, shrinking toward the flag as the hands move clockwise. For times over an hour, the bezel wraps around once per hour; the digital readout shows the full duration. Use the display toggle in any mode, or focus the flag and use the arrow keys to set a timer, up to twelve hours. Page Up and Page Down adjust five minutes; Home and End select zero and twelve hours. Reset returns to the clock and moves the flag to zero, where Start runs the stopwatch.</p>
+            <p>Settings offer face styles, a 12- or 24-hour clock, and optional timer sounds. The timer uses a deadline and the stopwatch records start times, so both catch up when the browser resumes a background tab. Sound depends on browser audio permissions and may be delayed if the page is suspended; the completion message remains visible. Settings last for the lifetime of the widget. Each instance owns its state and cleans up its interval when removed.</p>
             <p>SVG templates support <code>*for</code>, <code>*list</code>, and <code>*if</code>. SVG <code>*src</code> templates and legacy <code>$xlink:href</code> bindings are not supported; use <code>$href</code> for links.</p>
             <p><a href="/framework#directives">Read about directives</a> · <a href="/playground?src=%2Fviews%2Fshowcase%2Fsvg-timer.html">Open in playground</a></p>
         </section>
