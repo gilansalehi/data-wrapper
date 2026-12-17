@@ -1,0 +1,96 @@
+<script type="module" data-module="@showcase/svg-timer">
+    import { flush } from 'data-wrapper';
+
+    // A deadline keeps the countdown correct after a sleeping or backgrounded tab.
+    export default ({ cleanup }) => {
+        let duration = 60_000;
+        let remaining = duration;
+        let deadline = 0;
+        let running = false;
+        let done = false;
+        const circumference = 2 * Math.PI * 82;
+        const ticks = Array.from({ length: 12 }, (_, id) => {
+            const angle = id * Math.PI / 6;
+            return { id, x1: 100 + 66 * Math.sin(angle), y1: 100 - 66 * Math.cos(angle),
+                x2: 100 + 72 * Math.sin(angle), y2: 100 - 72 * Math.cos(angle) };
+        });
+        const update = () => {
+            if (!running) return;
+            remaining = Math.max(0, deadline - Date.now());
+            if (remaining === 0) { running = false; done = true; }
+            flush();
+        };
+        const interval = setInterval(update, 100);
+        document.addEventListener('visibilitychange', update);
+        cleanup(() => { clearInterval(interval); document.removeEventListener('visibilitychange', update); });
+        const choose = seconds => {
+            duration = seconds * 1000; remaining = duration;
+            running = false; done = false;
+        };
+        return {
+            ticks,
+            get time() {
+                const seconds = Math.ceil(remaining / 1000);
+                return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+            },
+            get offset() { return circumference * (1 - remaining / duration); },
+            get status() { return done ? 'Time is up' : running ? 'Running' : 'Paused'; },
+            get done() { return done; },
+            get startDisabled() { return running || remaining <= 0; },
+            get pauseDisabled() { return !running; },
+            short() { choose(15); }, minute() { choose(60); }, long() { choose(300); },
+            start() { if (running || remaining <= 0) return; deadline = Date.now() + remaining; running = true; },
+            pause() { if (!running) return; remaining = Math.max(0, deadline - Date.now()); running = false; done = remaining === 0; },
+            reset() { running = false; remaining = duration; done = false; },
+        };
+    };
+</script>
+
+<section class="svg-timer" aria-label="Countdown timer">
+    <div class="svg-timer__dial">
+        <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+            <circle class="svg-timer__track" cx="100" cy="100" r="82"></circle>
+            <circle class="svg-timer__progress" cx="100" cy="100" r="82"
+                stroke-dasharray="515.221195" $stroke-dashoffset="offset"></circle>
+            <template *for="tick of ticks"><line class="svg-timer__tick"
+                $x1="tick/x1" $y1="tick/y1" $x2="tick/x2" $y2="tick/y2"></line></template>
+            <text class="svg-timer__time" x="100" y="105" text-anchor="middle" $text="time"></text>
+            <template *if="done"><text class="svg-timer__done" x="100" y="129" text-anchor="middle">TIME IS UP</text></template>
+        </svg>
+    </div>
+    <p class="svg-timer__status"><span class="svg-timer__dot" aria-hidden="true"></span><span aria-live="polite" $text="status"></span> · <output aria-label="Time remaining" $text="time"></output></p>
+    <div class="svg-timer__presets" aria-label="Choose a duration">
+        <button type="button" @click="short">15 sec</button>
+        <button type="button" @click="minute">1 min</button>
+        <button type="button" @click="long">5 min</button>
+    </div>
+    <div class="svg-timer__controls">
+        <button class="svg-timer__primary" type="button" @click="start" $disabled="startDisabled">Start</button>
+        <button type="button" @click="pause" $disabled="pauseDisabled">Pause</button>
+        <button type="button" @click="reset">Reset</button>
+    </div>
+</section>
+
+<style>
+    @scope (.svg-timer) {
+        :scope { padding: 1.5rem; border: var(--border); border-radius: var(--radius); background: var(--surface); text-align: center; }
+        .svg-timer__dial { width: min(100%, 220px); margin: 0 auto; }
+        svg { display: block; width: 100%; overflow: visible; }
+        .svg-timer__track, .svg-timer__progress { fill: none; stroke-width: 8; }
+        .svg-timer__track { stroke: color-mix(in srgb, var(--muted) 20%, transparent); }
+        .svg-timer__progress { stroke: var(--link); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 100px 100px; transition: stroke-dashoffset .12s linear; }
+        .svg-timer__tick { stroke: var(--muted); stroke-width: 1.5; }
+        .svg-timer__time { fill: var(--text); font: 600 32px var(--mono); dominant-baseline: middle; }
+        .svg-timer__done { fill: var(--link); font: 700 8px var(--sans); letter-spacing: .12em; }
+        .svg-timer__status { color: var(--muted); font-size: .85rem; }
+        .svg-timer__dot { display: inline-block; width: .45rem; height: .45rem; border-radius: 50%; background: var(--link); margin-right: .4rem; }
+        .svg-timer__presets, .svg-timer__controls { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+        button { border: var(--border); border-radius: var(--radius); padding: .45rem .8rem; background: var(--control-bg); color: var(--text); font: inherit; cursor: pointer; }
+        button:hover:not(:disabled) { background: var(--control-hover); }
+        button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+        button:disabled { opacity: .45; cursor: default; }
+        .svg-timer__primary { background: var(--link); color: white; }
+        .svg-timer__primary:hover:not(:disabled) { background: color-mix(in srgb, var(--link) 80%, black); }
+        @media (prefers-reduced-motion: reduce) { .svg-timer__progress { transition: none; } }
+    }
+</style>
