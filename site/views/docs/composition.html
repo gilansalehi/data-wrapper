@@ -103,8 +103,9 @@
     <h3>Fallback content</h3>
     <p>
         The template body is the fallback. It can contain more than one
-        top-level element, and it only appears when the resolved value is
-        missing, empty, or otherwise not loadable.
+        top-level element. It appears when the resolved value is missing, an
+        empty string or node array, or another value that is neither a nonempty
+        string nor a node or nonempty node array.
     </p>
 
     <pre><code data-title="fallback">&lt;template *src="view"&gt;
@@ -113,7 +114,16 @@
 &lt;/template&gt;</code></pre>
 
     <p>
-        A string is always interpreted as a view URL. If you want to render text,
+        This is an empty-outlet fallback, not a 404 page. A nonempty string is
+        passed to a child wrapper as a view URL; if loading fails, the error is
+        reported and the fallback is not displayed. Choose a fallback URL in
+        your application before passing it to <code>*src</code> if you need a
+        custom not-found view. See <a href="#errors">error handling</a> for
+        how load failures are reported.
+    </p>
+
+    <p>
+        A nonempty string is interpreted as a view URL. If you want to render text,
         use <code>$text</code>. This keeps <code>*src</code> focused on
         composition: reserve a position, resolve a source, and fill the outlet.
     </p>

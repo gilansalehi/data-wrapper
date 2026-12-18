@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "datacomponents",
+      "name": "data-wrapper",
       "devDependencies": {
         "@axe-core/playwright": "^4.11.3",
         "@happy-dom/global-registrator": "^20.9.0",
@@ -13,8 +13,6 @@
         "@types/bun": "latest",
         "happy-dom": "^20.9.0",
         "playwright": "^1.59.1",
-      },
-      "peerDependencies": {
         "typescript": "^6.0.3",
       },
     },

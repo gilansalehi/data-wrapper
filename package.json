@@ -5,8 +5,10 @@
   "type": "module",
   "main": "./dist/data-wrapper.js",
   "module": "./dist/data-wrapper.js",
+  "types": "./dist/types/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/types/index.d.ts",
       "import": "./dist/data-wrapper.js",
       "default": "./dist/data-wrapper.js"
     }
@@ -24,7 +26,7 @@
     "url": "https://github.com/gilansalehi/data-wrapper/issues"
   },
   "scripts": {
-    "build": "bun build ./src/lib/index.ts --outfile ./dist/data-wrapper.js --format esm --target browser && bun build ./src/lib/index.ts --outfile ./dist/data-wrapper.min.js --format iife --minify --target browser",
+    "build": "bun build ./src/lib/index.ts --outfile ./dist/data-wrapper.js --format esm --target browser && bun build ./src/lib/index.ts --outfile ./dist/data-wrapper.min.js --format iife --minify --target browser && bun scripts/build-types.ts",
     "bench:local": "bun run build && bun benchmarks/local.ts",
     "bench:diagnose": "bun run build && bun benchmarks/list-diagnostics.ts",
     "bench:profile": "bun build ./src/lib/index.ts --outfile ./benchmarks/results/profile-data-wrapper.js --format esm --target browser --sourcemap=inline && bun benchmarks/profile-creation.ts",
@@ -41,7 +43,7 @@
     "review": "bun typecheck && bun run build && bun test && bunx playwright test",
     "serve": "bun serve.ts",
     "site:check": "bun scripts/check-site.ts",
-    "site:sync": "cp dist/data-wrapper.js site/dist/data-wrapper.js && cp dist/data-wrapper.min.js site/dist/data-wrapper.min.js",
+    "site:sync": "cp dist/data-wrapper.js site/dist/data-wrapper.js && cp dist/data-wrapper.min.js site/dist/data-wrapper.min.js && mkdir -p site/dist/types && cp dist/types/*.d.ts site/dist/types/",
     "site:serve": "bun serve.ts",
     "test": "bun test",
     "test:browser": "bunx playwright test",
@@ -70,6 +72,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@types/bun": "latest",
     "happy-dom": "^20.9.0",
-    "playwright": "^1.59.1"
+    "playwright": "^1.59.1",
+    "typescript": "^6.0.3"
   }
 }

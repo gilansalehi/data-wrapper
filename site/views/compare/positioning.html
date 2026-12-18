@@ -71,14 +71,21 @@
             zone-based change detection is the famous ancestor).</li>
     </ul>
     <p>
-        data-wrapper takes the fourth road, with a small surface: every binding
-        subscribes to a named export. When an exported action runs (or you call
-        <code>flush()</code>), each live component re-reads its
-        <em>subscribed</em> exports, compares with <code>Object.is</code>, and
+        data-wrapper takes the fourth road, with a small surface: a binding can
+        subscribe to a named export.* When an action runs (or you call
+        <code>flush()</code>), live scopes re-read their
+        <em>subscribed</em> values, compare with <code>Object.is</code>, and
         publishes only the values that changed. No dependency graph, no proxies,
         no virtual DOM, no compiler. Reassign changed arrays and objects so
         <code>Object.is</code> can detect them. Flush cost depends on live
         bindings and workload; see the measurements below for context.
+    </p>
+
+    <p>
+        * Bindings can also resolve to values returned by a component factory,
+        which take precedence over module exports, or to items and aliases in
+        list rows. Addresses can also select a parent or another wrapper's scope.
+        Event bindings resolve actions rather than subscribing to a value.
     </p>
 
     <h3>Bindings are URLs</h3>

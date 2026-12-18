@@ -23,8 +23,8 @@
     <p>
         If your component modules only use local exports, that script tag is
         enough. If a component imports public helpers such as
-        <code>action</code>, <code>flush</code>, <code>DW_FORMATTERS</code>, or
-        types from <code>data-wrapper</code>, add an import map before the
+        <code>action</code>, <code>flush</code>, or <code>DW_FORMATTERS</code>
+        from <code>data-wrapper</code>, add an import map before the
         framework script so the browser knows where that module name points.
     </p>
 
@@ -36,6 +36,20 @@
 }
 &lt;/script&gt;
 &lt;script src="/dist/data-wrapper.js" type="module"&gt;&lt;/script&gt;</code></pre>
+
+    <p>
+        For TypeScript projects using a local build, point the TypeScript module
+        name at <code>dist/types/index.d.ts</code> with a <code>paths</code>
+        mapping. Browser import maps do not configure TypeScript. A future
+        package install will resolve its declarations automatically. Type-only
+        imports are removed by TypeScript before the browser runs the code.
+    </p>
+
+    <pre><code data-title="tsconfig.json">{
+  "compilerOptions": {
+    "paths": { "data-wrapper": ["./dist/types/index.d.ts"] }
+  }
+}</code></pre>
 
     <p>
         Importing <code>data-wrapper</code> registers the custom element. Named
