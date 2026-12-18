@@ -1,6 +1,6 @@
 // Prepare an immutable snapshot locally. Publishing is a separate step.
 import { constants } from 'node:fs';
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 const { version } = await Bun.file('package.json').json();
@@ -8,9 +8,7 @@ if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error('package.json must contain a numeric release version');
 }
 
-const declarations = (await readdir('dist/types')).filter(file => file.endsWith('.d.ts')).sort();
-if (!declarations.includes('index.d.ts')) throw new Error('Missing type declarations; run bun run build');
-const files = ['data-wrapper.js', 'data-wrapper.min.js', ...declarations.map(file => `types/${file}`)];
+const files = ['data-wrapper.js', 'data-wrapper.min.js', 'data-wrapper.d.ts'];
 for (const file of files) {
     const built = await readFile(`dist/${file}`);
     const site = await readFile(`site/dist/${file}`);
@@ -30,7 +28,6 @@ try {
 }
 
 const checksums: string[] = [];
-await mkdir(`${destination}/types`);
 for (const file of files) {
     await copyFile(`dist/${file}`, `${destination}/${file}`, constants.COPYFILE_EXCL);
     const hash = createHash('sha256').update(await readFile(`${destination}/${file}`)).digest('hex');

@@ -39,7 +39,7 @@
 
     <p>
         For TypeScript projects using a local build, point the TypeScript module
-        name at <code>dist/types/index.d.ts</code> with a <code>paths</code>
+        name at <code>dist/data-wrapper.d.ts</code> with a <code>paths</code>
         mapping. Browser import maps do not configure TypeScript. A future
         package install will resolve its declarations automatically. Type-only
         imports are removed by TypeScript before the browser runs the code.
@@ -47,7 +47,7 @@
 
     <pre><code data-title="tsconfig.json">{
   "compilerOptions": {
-    "paths": { "data-wrapper": ["./dist/types/index.d.ts"] }
+    "paths": { "data-wrapper": ["./dist/data-wrapper.d.ts"] }
   }
 }</code></pre>
 

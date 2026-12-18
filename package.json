@@ -5,10 +5,10 @@
   "type": "module",
   "main": "./dist/data-wrapper.js",
   "module": "./dist/data-wrapper.js",
-  "types": "./dist/types/index.d.ts",
+  "types": "./dist/data-wrapper.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/types/index.d.ts",
+      "types": "./dist/data-wrapper.d.ts",
       "import": "./dist/data-wrapper.js",
       "default": "./dist/data-wrapper.js"
     }
