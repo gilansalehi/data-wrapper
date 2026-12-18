@@ -30,10 +30,11 @@
       "version": "0.1.0",
       "files": [
         "data-wrapper.js",
-        "data-wrapper.min.js"
+        "data-wrapper.min.js",
+        "data-wrapper.d.ts"
       ],
       "notes": [
-        "Archived from the browser builds committed on main at 9e1afe2174ef06b6ab5cee877785b9676012a691, before the 0.1.1 updates. These files were copied from Git without rebuilding."
+        "Archived from the browser builds committed on main at 9e1afe2174ef06b6ab5cee877785b9676012a691, before the 0.1.1 updates. The JavaScript files were copied from Git without rebuilding; the declaration file was generated later from that commit's source."
       ]
     }
   ]

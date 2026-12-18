@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -42,6 +42,48 @@ test('built declarations resolve from the package in bundler and NodeNext projec
                     target: 'ESNext', module: mode === 'bundler' ? 'ESNext' : 'NodeNext',
                     moduleResolution: mode, lib: ['ESNext', 'DOM', 'DOM.Iterable'], types: [] },
                 include: ['consumer.ts'],
+            }));
+            const result = Bun.spawnSync([process.execPath, tsc, '-p', path.join(root, 'tsconfig.json')],
+                { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+            expect(`${mode}: ${result.stdout}${result.stderr}`).toBe(`${mode}: `);
+            expect(result.exitCode).toBe(0);
+        }
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test('0.1.0 declarations match the archived module and its historical API', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'dw-legacy-types-test-'));
+    try {
+        for (const file of ['data-wrapper.js', 'data-wrapper.d.ts']) {
+            await cp(`site/releases/0.1.0/${file}`, path.join(root, file));
+        }
+        const js = await readFile(path.join(root, 'data-wrapper.js'), 'utf8');
+        expect(new Bun.Transpiler({ loader: 'js' }).scan(js).exports.sort()).toEqual([
+            'DW_DIRECTIVES', 'DW_FORMATTERS', 'action', 'emit', 'flush', 'nearestItem', 'on', 'p', 'pURL', 'q',
+        ].sort());
+        await writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+        await writeFile(path.join(root, 'consumer.ts'), `
+            import { action, flush, p, pURL, DW_DIRECTIVES, DW_FORMATTERS, emit, on, q, nearestItem } from './data-wrapper.js';
+            import type { ComponentContext, ComponentFactory, ComponentInstance, ComponentModule, ComponentProps,
+                DirectiveContext, DirectiveHandler, DirectiveUpdater, DispatchDetail, Formatter, Item, Off } from './data-wrapper.js';
+            const relative: boolean = p('./name').isRel;
+            const parent: number = pURL('../name').parent;
+            const factory: ComponentFactory = () => ({});
+            action(() => relative);
+            void [parent, factory, flush, DW_DIRECTIVES, DW_FORMATTERS, emit, on, q, nearestItem];
+            // @ts-expect-error Scope was not exported by this version.
+            import type { Scope } from './data-wrapper.js';
+            // @ts-expect-error The newer pURL shape does not apply to 0.1.0.
+            p('name').scope;
+        `);
+        const tsc = path.resolve('node_modules/typescript/bin/tsc');
+        for (const mode of ['bundler', 'nodenext']) {
+            await writeFile(path.join(root, 'tsconfig.json'), JSON.stringify({
+                compilerOptions: { noEmit: true, strict: true, skipLibCheck: false, target: 'ESNext',
+                    module: mode === 'bundler' ? 'ESNext' : 'NodeNext', moduleResolution: mode,
+                    lib: ['ESNext', 'DOM', 'DOM.Iterable'], types: [] }, include: ['consumer.ts'],
             }));
             const result = Bun.spawnSync([process.execPath, tsc, '-p', path.join(root, 'tsconfig.json')],
                 { cwd: root, stdout: 'pipe', stderr: 'pipe' });
