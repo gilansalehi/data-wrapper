@@ -1,24 +1,31 @@
-<script type="module" data-module="@info/package"></script>
+<script type="module" data-module="@info/package">
+    import { loadReleaseInfo } from 'state/release.js';
+
+    export default ({ cleanup }) => {
+        let status = 'Loading package metadata…';
+        let rows = [];
+        loadReleaseInfo(cleanup, info => {
+            const pkg = info.package;
+            rows = [
+                ['name', pkg.name], ['version', pkg.version], ['type', pkg.type],
+                ['main', pkg.main], ['module', pkg.module], ['exports["."]', pkg.exports],
+                ['types', pkg.types], ['files', JSON.stringify(pkg.files)],
+                ['license', pkg.license], ['homepage', pkg.homepage],
+            ].map(([name, value]) => ({ id: name, name, value: value ?? 'Not set' }));
+            status = '';
+        }, () => { status = 'Package metadata is unavailable.'; });
+        return { get rows() { return rows; }, get status() { return status; } };
+    };
+</script>
 
 <section class="doc-section" id="info-package">
     <h2>Package Metadata</h2>
-    <p>
-        These values reflect the current local <code>package.json</code>. Some
-        release metadata is intentionally still pending and tracked in release
-        prep.
-    </p>
-
+    <p>These fields come from the package metadata used for this site build. A version number alone does not indicate an npm publication.</p>
+    <p $text="status" role="status"></p>
     <table>
-        <thead><tr><th>Field</th><th>Current value</th><th>Status</th><th>Release note</th></tr></thead>
+        <thead><tr><th>Field</th><th>Current value</th></tr></thead>
         <tbody>
-            <tr><td><code>name</code></td><td><code>data-wrapper</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>Public package name.</td></tr>
-            <tr><td><code>version</code></td><td><code>0.1.1</code></td><td><span class="status status--pending" title="In preparation" aria-label="In preparation"></span></td><td>Next version, in preparation.</td></tr>
-            <tr><td><code>type</code></td><td><code>module</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>Source and package entry use ESM.</td></tr>
-            <tr><td><code>main</code> / <code>module</code></td><td><code>./dist/data-wrapper.js</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>ESM build is the package entry.</td></tr>
-            <tr><td><code>exports["."]</code></td><td><code>./dist/data-wrapper.js</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>Single package export today.</td></tr>
-            <tr><td><code>files</code></td><td><code>["dist"]</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>Publish surface is intended to stay small.</td></tr>
-            <tr><td><code>license</code></td><td><code>MIT</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>Root <code>LICENSE</code> file is included.</td></tr>
-            <tr><td><code>homepage</code></td><td><code>https://data-wrapper.org</code></td><td><span class="status status--ok" title="Set" aria-label="Set"></span></td><td>Public project site.</td></tr>
+            <template *for="row of rows"><tr><td><code $text="row/name"></code></td><td><code $text="row/value"></code></td></tr></template>
         </tbody>
     </table>
 </section>

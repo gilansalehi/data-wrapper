@@ -2,6 +2,7 @@
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { writeReleaseInfo } from './release-info.ts';
 
 const { version } = await Bun.file('package.json').json();
 if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
@@ -32,19 +33,22 @@ try {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
         // Repeating preparation is safe only when every byte, including the
         // checksum manifest, already matches the newly built artifacts.
+        let matches = false;
         try {
             const manifest = await readFile(`${destination}/SHA256SUMS`, 'utf8');
             const actualNames = (await readdir(destination)).sort();
             const expectedNames = ['SHA256SUMS', ...files.map(file => file.release)].sort();
             const matchingFiles = await Promise.all(files.map(async file =>
                 (await readFile(`${destination}/${file.release}`)).equals(await readFile(`dist/${file.build}`))));
-            if (manifest === checksumText && actualNames.join('\0') === expectedNames.join('\0')
-                && matchingFiles.every(Boolean)) {
-                console.log(`${destination} is already prepared and matches the build.`);
-                process.exit(0);
-            }
+            matches = manifest === checksumText && actualNames.join('\0') === expectedNames.join('\0')
+                && matchingFiles.every(Boolean);
         } catch {
             // Missing or unreadable snapshot files also prevent reuse.
+        }
+        if (matches) {
+            await writeReleaseInfo();
+            console.log(`${destination} is already prepared and matches the build.`);
+            process.exit(0);
         }
         throw new Error(`${destination} already exists; pinned versions cannot be overwritten`);
     }
@@ -55,4 +59,5 @@ for (const file of files) {
     await copyFile(`dist/${file.build}`, `${destination}/${file.release}`, constants.COPYFILE_EXCL);
 }
 await writeFile(`${destination}/SHA256SUMS`, checksumText, { flag: 'wx' });
+await writeReleaseInfo();
 console.log(`Prepared ${destination}; review and commit the files before deploying.`);

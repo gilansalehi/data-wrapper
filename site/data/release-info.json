@@ -1,0 +1,30 @@
+{
+  "package": {
+    "name": "data-wrapper",
+    "version": "0.1.1",
+    "type": "module",
+    "main": "./dist/data-wrapper.js",
+    "module": "./dist/data-wrapper.js",
+    "exports": "./dist/data-wrapper.js",
+    "types": "./dist/types/data-wrapper.d.ts",
+    "files": [
+      "dist"
+    ],
+    "license": "MIT",
+    "homepage": "https://data-wrapper.org"
+  },
+  "releases": [
+    {
+      "version": "0.1.1",
+      "files": [
+        "data-wrapper.js",
+        "data-wrapper.min.js",
+        "data-wrapper.d.ts"
+      ],
+      "notes": [
+        "*list renders duplicate values separately. Duplicate explicit keys warn and match by occurrence; use stable unique keys for reliable identity.",
+        "*if, *list, and *for reject templates without exactly one root element instead of silently discarding content. Existing multi-root templates must be wrapped in a single element."
+      ]
+    }
+  ]
+}

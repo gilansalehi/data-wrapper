@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
+import { releaseInfo } from './release-info.ts';
 
 const root = "site";
 const siteOrigin = "https://data-wrapper.org";
@@ -14,6 +15,18 @@ const htmlFiles = files.filter(file => file.endsWith(".html"));
 const cssFiles = files.filter(file => file.endsWith(".css"));
 
 const errors: string[] = [];
+
+if (await Bun.file('site/data/changelog.json').exists() || await Bun.file('site/data/release-info.json').exists()) {
+    try {
+        const expected = await releaseInfo();
+        const actual = await Bun.file('site/data/release-info.json').json();
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+            errors.push('release information is stale; run bun run release:prepare');
+        }
+    } catch (error) {
+        errors.push(`could not verify release information: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
 
 // Build measurements describe the files the site actually serves. Catch a
 // stale snapshot before deploy instead of displaying old numbers as current.

@@ -1,0 +1,32 @@
+<script type="module" data-module="@info/changelog">
+    import { loadReleaseInfo } from 'state/release.js';
+
+    export default ({ cleanup }) => {
+        let status = 'Loading release notes…';
+        let releases = [];
+        loadReleaseInfo(cleanup, info => {
+            releases = info.releases.map(release => ({
+                id: release.version,
+                version: release.version,
+                notes: (release.notes.length ? release.notes : ['Release notes have not been added.'])
+                    .map((text, index) => ({ id: index, text })),
+            }));
+            status = releases.length ? '' : 'No pinned builds are present in this copy of the site.';
+        }, () => { status = 'Release notes are unavailable.'; });
+        return { get status() { return status; }, get releases() { return releases; } };
+    };
+</script>
+
+<section class="doc-section" id="releases">
+    <h1>Changelog</h1>
+    <p $text="status" role="status"></p>
+    <template *for="release of releases">
+        <section>
+            <h2 $text="release/version"></h2>
+            <ul>
+                <template *for="note of release/notes"><li $text="note/text"></li></template>
+            </ul>
+        </section>
+    </template>
+    <p>See <a href="/versions">versions and release policy</a> for the available builds.</p>
+</section>

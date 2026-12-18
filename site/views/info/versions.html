@@ -1,0 +1,38 @@
+<script type="module" data-module="@info/versions">
+    import { loadReleaseInfo } from 'state/release.js';
+
+    export default ({ cleanup }) => {
+        let status = 'Loading release information…';
+        let releases = [];
+        loadReleaseInfo(cleanup, info => {
+            status = `Current development build: ${info.package.version}.`;
+            releases = info.releases.map(release => ({
+                id: release.version,
+                version: release.version,
+                files: release.files.map(name => ({ id: name, name, url: `/releases/${release.version}/${name}` })),
+                checksumsURL: `/releases/${release.version}/SHA256SUMS`,
+            }));
+            if (!releases.length) status += ' No pinned builds are present in this copy of the site.';
+        }, () => { status = 'Release information is unavailable.'; });
+        return { get status() { return status; }, get releases() { return releases; } };
+    };
+</script>
+
+<section class="doc-section" id="builds">
+    <h1>Versions</h1>
+    <p $text="status" role="status"></p>
+    <p>The <a href="/dist/data-wrapper.js">current site build</a> is a moving development build. It can change without notice and is useful for testing; it is not a pinned release.</p>
+    <p>Pinned builds included in this copy of the site:</p>
+    <ul>
+        <template *for="release of releases">
+            <li>
+                <strong $text="release/version"></strong>
+                <ul>
+                    <template *for="file of release/files"><li><a $href="file/url" $text="file/name"></a></li></template>
+                    <li><a $href="release/checksumsURL">SHA-256 checksums</a></li>
+                </ul>
+            </li>
+        </template>
+    </ul>
+    <p>See the <a href="/changelog">changelog</a> for release notes.</p>
+</section>

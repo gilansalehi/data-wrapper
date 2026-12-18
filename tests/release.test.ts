@@ -16,6 +16,8 @@ test('release preparation snapshots matching builds and refuses to overwrite the
         await mkdir(path.join(root, 'site', 'dist'), { recursive: true });
         await mkdir(path.join(root, 'dist', 'types'));
         await mkdir(path.join(root, 'site', 'dist', 'types'));
+        await mkdir(path.join(root, 'site', 'data'));
+        await writeFile(path.join(root, 'site', 'data', 'changelog.json'), '{}');
         await writeFile(path.join(root, 'package.json'), JSON.stringify({ version: '0.1.1' }));
         for (const file of ['data-wrapper.js', 'data-wrapper.min.js', 'types/data-wrapper.d.ts']) {
             await writeFile(path.join(root, 'dist', file), `build ${file}`);
@@ -29,6 +31,15 @@ test('release preparation snapshots matching builds and refuses to overwrite the
         expect(await readFile(path.join(snapshot, 'data-wrapper.d.ts'), 'utf8')).toBe('build types/data-wrapper.d.ts');
         expect(await readFile(path.join(snapshot, 'SHA256SUMS'), 'utf8')).toContain('data-wrapper.d.ts');
         expect(run().exitCode).toBe(0);
+        const git = (...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+        expect(git('init', '-q').exitCode).toBe(0);
+        expect(git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '--allow-empty', '-qm', 'initial').exitCode).toBe(0);
+        const check = () => Bun.spawnSync([process.execPath, checkSite], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+        expect(check().stderr.toString()).not.toContain('release information is stale');
+        await writeFile(path.join(root, 'site', 'data', 'changelog.json'), '{"0.1.1":["new note"]}');
+        expect(check().stderr.toString()).toContain('release information is stale');
+        expect(run().exitCode).toBe(0);
+        expect(check().stderr.toString()).not.toContain('release information is stale');
         await writeFile(path.join(snapshot, 'data-wrapper.d.ts'), 'changed');
         const changed = run();
         expect(changed.exitCode).not.toBe(0);
