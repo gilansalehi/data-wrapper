@@ -29,7 +29,7 @@
         <section class="doc-section" id="policy">
             <h2>Release policy</h2>
             <p>Versioned files are snapshots: their contents must not change or disappear after publication. A correction gets a new version and new URLs. The site build under <code>/dist/</code> may move; it is not a nightly service or a promise of daily builds.</p>
-            <p>Before release, run the tests, build and sync the site bundle, inspect the package, then run <code>bun run release:prepare</code>. It creates the version directory only if it does not already exist and records checksums for the JavaScript and TypeScript declaration file. Run <code>bun run site:check</code>, review the files, and commit them before deployment. The site check compares committed release assets with the working tree to catch edits or removals; code review and deployment configuration must also preserve published files.</p>
+            <p>Before release, run the tests, build and sync the site bundle, inspect the package, then run <code>bun run release:prepare</code>. It creates a version directory and records checksums for the JavaScript and TypeScript declaration file. Running it again succeeds if the existing snapshot matches exactly; it refuses to replace a different snapshot. Run <code>bun run site:check</code>, review the files, and commit them before deployment. The site check compares committed release assets with the working tree to catch edits or removals; code review and deployment configuration must also preserve published files.</p>
             <p>Publishing to a package registry and deploying the site are separate actions. A version number in the repository does not by itself mean the release is available.</p>
         </section>
     </article>

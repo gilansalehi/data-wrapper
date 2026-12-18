@@ -1,6 +1,6 @@
 // Bundle TypeScript's emitted declarations into one file without a second
 // copy of the public types or a declaration-bundler dependency.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
@@ -71,9 +71,10 @@ try {
     const index = modules.get('index')!;
     modules.delete('index');
     const blocks = [...modules].map(([name, body]) => `declare namespace ${namespace(name)} {\n${body}\n}`);
-    await writeFile('dist/data-wrapper.d.ts', `// Generated from src/lib; do not edit.\n${blocks.join('\n\n')}\n\n${index}\n`);
-    // Remove the old generated layout when upgrading an existing checkout.
     await rm('dist/types', { recursive: true, force: true });
+    await mkdir('dist/types', { recursive: true });
+    await writeFile('dist/types/data-wrapper.d.ts', `// Generated from src/lib; do not edit.\n${blocks.join('\n\n')}\n\n${index}\n`);
+    await rm('dist/data-wrapper.d.ts', { force: true });
 } finally {
     await rm(temp, { recursive: true, force: true });
 }

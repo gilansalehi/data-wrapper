@@ -13,14 +13,14 @@ test('built declarations resolve from the package in bundler and NodeNext projec
         const pkg = path.join(root, 'node_modules', 'data-wrapper');
         await mkdir(path.join(pkg, 'dist'), { recursive: true });
         await cp('package.json', path.join(pkg, 'package.json'));
-        await cp('dist/data-wrapper.d.ts', path.join(pkg, 'dist', 'data-wrapper.d.ts'));
+        await mkdir(path.join(pkg, 'dist', 'types'));
+        await cp('dist/types/data-wrapper.d.ts', path.join(pkg, 'dist', 'types', 'data-wrapper.d.ts'));
         await writeFile(path.join(root, 'package.json'), '{"type":"module"}');
         await writeFile(path.join(root, 'consumer.ts'), `
             import { action, flush, pURL, DW_DIRECTIVES, DW_FORMATTERS, nearestItem, emit, on, q } from 'data-wrapper';
             import type { ComponentContext, ComponentFactory, ComponentInstance, ComponentModule, ComponentProps,
                 DirectiveContext, DirectiveHandler, DirectiveUpdater, DispatchDetail, Formatter, Item, Off, Owner,
                 RowOwner, Scope } from 'data-wrapper';
-            import { action as relativeAction } from './node_modules/data-wrapper/dist/data-wrapper.js';
             type PublicTypes = [ComponentContext, ComponentInstance, ComponentModule, ComponentProps,
                 DirectiveContext, DirectiveHandler, DirectiveUpdater, DispatchDetail, Item, Off, Owner, RowOwner];
             const scope: Scope = 'row';
@@ -28,7 +28,7 @@ test('built declarations resolve from the package in bundler and NodeNext projec
             const formatter: Formatter = value => value;
             action(() => scope);
             pURL('value');
-            void [factory, formatter, DW_DIRECTIVES, DW_FORMATTERS, flush, nearestItem, emit, on, q, relativeAction];
+            void [factory, formatter, DW_DIRECTIVES, DW_FORMATTERS, flush, nearestItem, emit, on, q];
             // @ts-expect-error internal engine functions are not package exports
             import { wake } from 'data-wrapper';
             // @ts-expect-error invalid scope values must be rejected

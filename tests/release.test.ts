@@ -14,8 +14,10 @@ test('release preparation snapshots matching builds and refuses to overwrite the
     try {
         await mkdir(path.join(root, 'dist'));
         await mkdir(path.join(root, 'site', 'dist'), { recursive: true });
+        await mkdir(path.join(root, 'dist', 'types'));
+        await mkdir(path.join(root, 'site', 'dist', 'types'));
         await writeFile(path.join(root, 'package.json'), JSON.stringify({ version: '0.1.1' }));
-        for (const file of ['data-wrapper.js', 'data-wrapper.min.js', 'data-wrapper.d.ts']) {
+        for (const file of ['data-wrapper.js', 'data-wrapper.min.js', 'types/data-wrapper.d.ts']) {
             await writeFile(path.join(root, 'dist', file), `build ${file}`);
             await writeFile(path.join(root, 'site', 'dist', file), `build ${file}`);
         }
@@ -24,11 +26,13 @@ test('release preparation snapshots matching builds and refuses to overwrite the
         const snapshot = path.join(root, 'site', 'releases', '0.1.1');
         expect(await readFile(path.join(snapshot, 'data-wrapper.js'), 'utf8')).toBe('build data-wrapper.js');
         expect(await readFile(path.join(snapshot, 'SHA256SUMS'), 'utf8')).toContain('data-wrapper.min.js');
-        expect(await readFile(path.join(snapshot, 'data-wrapper.d.ts'), 'utf8')).toBe('build data-wrapper.d.ts');
+        expect(await readFile(path.join(snapshot, 'data-wrapper.d.ts'), 'utf8')).toBe('build types/data-wrapper.d.ts');
         expect(await readFile(path.join(snapshot, 'SHA256SUMS'), 'utf8')).toContain('data-wrapper.d.ts');
-        const second = run();
-        expect(second.exitCode).not.toBe(0);
-        expect(second.stderr.toString()).toContain('pinned versions cannot be overwritten');
+        expect(run().exitCode).toBe(0);
+        await writeFile(path.join(snapshot, 'data-wrapper.d.ts'), 'changed');
+        const changed = run();
+        expect(changed.exitCode).not.toBe(0);
+        expect(changed.stderr.toString()).toContain('pinned versions cannot be overwritten');
         expect(await readFile(path.join(snapshot, 'data-wrapper.js'), 'utf8')).toBe('build data-wrapper.js');
     } finally {
         await rm(root, { recursive: true, force: true });
