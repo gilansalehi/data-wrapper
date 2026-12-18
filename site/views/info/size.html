@@ -3,12 +3,6 @@
     export const esmGzipBytes = '11,354';
     export const minBytes = '21,964';
     export const minGzipBytes = '8,963';
-    export const esmRawTarget = '--pct: 100%';
-    export const esmRawPct = '126% of target';
-    export const minRawTarget = '--pct: 100%';
-    export const minRawPct = '129% of target';
-    export const minGzipTarget = '--pct: 100%';
-    export const minGzipPct = '128% of target';
 </script>
 
 <section class="doc-section" id="info-size">
@@ -27,29 +21,4 @@
         </tbody>
     </table>
 
-    <p>
-        Current size targets: ESM at or below 30 KB, minified IIFE at or below
-        17 KB, and minified gzip at or below 7 KB. These are targets, not hard
-        budgets — a small overage is acceptable; they exist to catch creeping
-        bloat. The long-range ambition is smaller still, closer to the
-        mini-framework class, as the abstractions earn their keep.
-    </p>
-
-    <ul class="budget-meters" aria-label="Target usage">
-        <li>
-            <span class="budget-label">ESM raw</span>
-            <span class="meter"><span class="meter__fill" $style="esmRawTarget"></span></span>
-            <span class="budget-pct" $text="esmRawPct"></span>
-        </li>
-        <li>
-            <span class="budget-label">min raw</span>
-            <span class="meter"><span class="meter__fill" $style="minRawTarget"></span></span>
-            <span class="budget-pct" $text="minRawPct"></span>
-        </li>
-        <li>
-            <span class="budget-label">min gzip</span>
-            <span class="meter"><span class="meter__fill" $style="minGzipTarget"></span></span>
-            <span class="budget-pct" $text="minGzipPct"></span>
-        </li>
-    </ul>
 </section>

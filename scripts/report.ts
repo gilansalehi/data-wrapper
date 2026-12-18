@@ -61,23 +61,11 @@ const targets = [
   { label: "IIFE min gzip", limit: TARGETS.minGzip, value: report.min.gzip },
 ];
 
-// Target usage feeds the size view's meters: a style string for the fill's
-// --pct custom property, and a matching text label.
-const pct = (value: number, limit: number): number =>
-  Math.round((value / limit) * 100);
-const fill = (value: number, limit: number): number => Math.min(100, pct(value, limit));
-
 const scriptBlock = `<script type="module" data-module="@info/size">
     export const esmBytes = '${formatBytes(report.esm.raw)}';
     export const esmGzipBytes = '${formatBytes(report.esm.gzip)}';
     export const minBytes = '${formatBytes(report.min.raw)}';
     export const minGzipBytes = '${formatBytes(report.min.gzip)}';
-    export const esmRawTarget = '--pct: ${fill(report.esm.raw, TARGETS.esmRaw)}%';
-    export const esmRawPct = '${pct(report.esm.raw, TARGETS.esmRaw)}% of target';
-    export const minRawTarget = '--pct: ${fill(report.min.raw, TARGETS.minRaw)}%';
-    export const minRawPct = '${pct(report.min.raw, TARGETS.minRaw)}% of target';
-    export const minGzipTarget = '--pct: ${fill(report.min.gzip, TARGETS.minGzip)}%';
-    export const minGzipPct = '${pct(report.min.gzip, TARGETS.minGzip)}% of target';
 </script>`;
 
 const source = readFileSync(sizeView, "utf8");
