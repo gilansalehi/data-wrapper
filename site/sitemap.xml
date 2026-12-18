@@ -40,4 +40,6 @@
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
+  <url><loc>https://data-wrapper.org/versions</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://data-wrapper.org/changelog</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 </urlset>

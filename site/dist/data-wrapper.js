@@ -176,6 +176,12 @@ var templateBody = (el, cleanup) => {
   return body;
 };
 var firstElement = (body) => body.cloneNode(true).firstElementChild;
+var requireSingleRoot = (body, directive) => {
+  const invalidText = [...body.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim());
+  if (body.childElementCount !== 1 || invalidText) {
+    throw new Error(`data-wrapper: ${directive} template must contain exactly one root element (whitespace and comments are allowed)`);
+  }
+};
 var mount = (block, anchor, nodes, wake) => {
   for (const node of nodes)
     anchor.parentNode?.insertBefore(node, anchor);
@@ -194,6 +200,7 @@ var listDirective = ({ el, params, row, wake, cleanup }) => {
   if (!container)
     return () => {};
   const body = templateBody(tpl, cleanup);
+  requireSingleRoot(body, tpl.hasAttribute("*for") ? "*for" : "*list");
   const rows = new Map;
   const keyProp = params.get("key") || "id";
   let previousKeys = [];
@@ -293,6 +300,7 @@ listDirective.alias = true;
 var ifDirective = ({ el, block, wake, cleanup }) => {
   const tpl = el;
   const body = templateBody(tpl, cleanup);
+  requireSingleRoot(body, "*if");
   const anchor = el.ownerDocument.createComment("dw-if");
   tpl.replaceWith(anchor);
   if (tpl.namespaceURI === "http://www.w3.org/2000/svg")

@@ -19,6 +19,16 @@ const templateBody = (el: Element, cleanup: DirectiveContext['cleanup']): Docume
 const firstElement = (body: DocumentFragment): Element | null =>
     (body.cloneNode(true) as DocumentFragment).firstElementChild;
 
+// Structural rows and conditionals own one element. Ignore formatting and
+// comments, but never silently discard a second element or authored text.
+const requireSingleRoot = (body: DocumentFragment, directive: string): void => {
+    const invalidText = [...body.childNodes].some(node =>
+        node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim());
+    if (body.childElementCount !== 1 || invalidText) {
+        throw new Error(`data-wrapper: ${directive} template must contain exactly one root element (whitespace and comments are allowed)`);
+    }
+};
+
 // Inserts nodes before `anchor` inside `block`: the block owns them, and its
 // elements are woken under it.
 const mount = (block: Owner, anchor: ChildNode, nodes: ChildNode[], wake: Wake): Owner => {
@@ -44,6 +54,7 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake, cleanup
     const container = tpl.parentElement;
     if (!container) return () => {};
     const body = templateBody(tpl, cleanup);
+    requireSingleRoot(body, tpl.hasAttribute('*for') ? '*for' : '*list');
 
     const rows    = new Map<unknown, ListRow>();
     const keyProp = params.get('key') || 'id';
@@ -151,6 +162,7 @@ listDirective.alias  = true;
 export const ifDirective: DirectiveHandler = ({ el, block, wake, cleanup }) => {
     const tpl    = el;
     const body   = templateBody(tpl, cleanup);
+    requireSingleRoot(body, '*if');
     const anchor = el.ownerDocument.createComment('dw-if');
     tpl.replaceWith(anchor);
     if (tpl.namespaceURI === 'http://www.w3.org/2000/svg') cleanup(() => anchor.replaceWith(tpl));

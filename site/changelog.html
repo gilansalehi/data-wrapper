@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Changelog — data-wrapper</title>
+    <meta name="description" content="Changes to data-wrapper releases.">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="canonical" href="https://data-wrapper.org/changelog">
+    <link rel="stylesheet" href="/assets/css/index.css">
+    <script type="importmap">{"imports":{"data-wrapper":"/dist/data-wrapper.js","state/":"/state/"}}</script>
+    <script>(() => { try { const v = localStorage.getItem('data-wrapper:theme'); if (v === 'light' || v === 'dark') document.documentElement.dataset.theme = v; } catch {} })();</script>
+    <script src="/dist/data-wrapper.js" type="module" data-shim-src="https://ga.jspm.io/npm:es-module-shims@2.8.1/dist/es-module-shims.js" data-shim-integrity="sha384-Ojz/JNsyOdkNfGWOlfhDmeq68SXcsoWSABV4yVQn8Wr/YaKJJTrZs5p2Zi39PWuL"></script>
+</head>
+<body class="docs-body">
+<data-wrapper id="nav" src="/views/nav.html" $data-nav-open="open"></data-wrapper>
+<main class="docs-layout">
+    <aside class="docs-toc" aria-label="Changelog sections"><h1>Changelog</h1><nav><ol><li><a href="#next">0.1.1 in preparation</a></li></ol></nav></aside>
+    <article class="docs-content">
+        <section class="doc-section" id="next">
+            <h1>Changelog</h1>
+            <h2>0.1.1 — in preparation</h2>
+            <ul>
+                <li><code>*list</code> renders duplicate values separately. Duplicate explicit keys warn and match by occurrence; use stable unique keys for reliable identity.</li>
+                <li><code>*if</code>, <code>*list</code>, and <code>*for</code> now reject templates without exactly one root element instead of silently discarding content. Existing multi-root templates must be wrapped in a single element.</li>
+            </ul>
+            <p>This version has not yet been published. See <a href="/versions">versions and release policy</a>.</p>
+        </section>
+    </article>
+</main>
+<data-wrapper src="/views/footer.html"></data-wrapper>
+</body>
+</html>

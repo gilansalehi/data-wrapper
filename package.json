@@ -1,6 +1,6 @@
 {
   "name": "data-wrapper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-dependency HTML-first reactivity engine built on native Web Components",
   "type": "module",
   "main": "./dist/data-wrapper.js",
@@ -37,6 +37,7 @@
     "bench:setup": "bun benchmarks/run-official.ts --setup-only",
     "bench:import": "bun scripts/import-benchmarks.ts",
     "report": "bun run build && bun run site:sync && bun scripts/report.ts",
+    "release:prepare": "bun scripts/prepare-release.ts",
     "review": "bun typecheck && bun run build && bun test && bunx playwright test",
     "serve": "bun serve.ts",
     "site:check": "bun scripts/check-site.ts",

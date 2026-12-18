@@ -28,6 +28,34 @@ const mount = (body: Element, module: Record<string, unknown>): Wrapper => {
     return wrapper;
 };
 
+test('built-in row and conditional templates require one root element', () => {
+    for (const [directive, expression] of [['list', 'items'], ['for', 'item of items'], ['if', 'visible']]) {
+        const template = document.createElement('template');
+        template.setAttribute(`*${directive}`, expression);
+        template.content.append(document.createElement('span'), document.createElement('span'));
+        expect(() => mount(el('div', {}, template), { items: [], visible: false }))
+            .toThrow(`*${directive} template must contain exactly one root element`);
+
+        const textTemplate = document.createElement('template');
+        textTemplate.setAttribute(`*${directive}`, expression);
+        textTemplate.content.append(document.createElement('span'), 'unrendered text');
+        expect(() => mount(el('div', {}, textTemplate), { items: [], visible: false }))
+            .toThrow('exactly one root element');
+
+        const empty = document.createElement('template');
+        empty.setAttribute(`*${directive}`, expression);
+        expect(() => mount(el('div', {}, empty), { items: [], visible: false }))
+            .toThrow('exactly one root element');
+    }
+});
+
+test('single-root templates allow surrounding whitespace and comments', () => {
+    const template = document.createElement('template');
+    template.setAttribute('*if', 'visible');
+    template.content.append(' \n', document.createComment('note'), document.createElement('span'), '\n ');
+    expect(mount(el('div', {}, template), { visible: true }).querySelectorAll('span')).toHaveLength(1);
+});
+
 test('a custom directive is invoked with the context, and its updater runs reactively', () => {
     let received: DirectiveContext | undefined;
     let rendered: unknown;

@@ -16,6 +16,18 @@ const wrapper = (state: Record<string, unknown>) => {
     return node;
 };
 
+test('SVG structural templates reject multiple roots', () => {
+    for (const [directive, expression] of [['*if', 'visible'], ['*list', 'items'], ['*for', 'item of items']]) {
+        const host = wrapper({ visible: false, items: [] });
+        const svg = element('svg');
+        const template = element('template', { [directive]: expression });
+        template.append(element('circle'), element('circle'));
+        svg.append(template);
+        host.append(svg);
+        expect(() => wake(host, rootContext(host))).toThrow(`${directive} template must contain exactly one root element`);
+    }
+});
+
 test('SVG geometry and text bindings reflect initial values and changes', () => {
     let x = 10, label = 'first';
     const host = wrapper({ get x() { return x; }, get label() { return label; } });

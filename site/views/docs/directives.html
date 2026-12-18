@@ -30,6 +30,11 @@
         <code>&lt;template&gt;</code> elements because the template body is the
         content that data-wrapper inserts, updates, projects, or removes.
     </p>
+    <p><code>*list</code>, <code>*for</code>, and <code>*if</code> require
+        exactly one root element inside the template. Whitespace and comments
+        are fine; wrap multiple elements in a container. Invalid templates
+        report an error instead of silently dropping content. This rule also
+        applies inside SVG; <code>*src</code> fallback content can have multiple roots.</p>
 
     <pre><code data-title="tasks.html">&lt;script type="module" data-module="@view/tasks"&gt;
     export const tasks = [

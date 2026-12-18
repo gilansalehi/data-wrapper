@@ -11,6 +11,22 @@ const cssFiles = files.filter(file => file.endsWith(".css"));
 
 const errors: string[] = [];
 
+// Once a pinned asset is committed, a later site check must not change or
+// remove it. New snapshots are allowed; Git keeps the previous bytes reviewable.
+const pinned = Bun.spawnSync(['git', 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'site/releases/']);
+if (pinned.exitCode !== 0) {
+    errors.push('could not inspect committed pinned releases with git');
+} else {
+    for (const path of pinned.stdout.toString().trim().split('\n').filter(Boolean)) {
+        const original = Bun.spawnSync(['git', 'show', `HEAD:${path}`]);
+        const current = Bun.file(path);
+        if (original.exitCode !== 0 || !(await current.exists()) ||
+            !Buffer.from(await current.arrayBuffer()).equals(original.stdout)) {
+            errors.push(`pinned release changed or removed: ${path}`);
+        }
+    }
+}
+
 const privatePrefixes = [
     ".agents/",
     ".codex/",

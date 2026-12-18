@@ -64,6 +64,11 @@ a template body based on the truthiness of the bound value. A `*src` directive
 fills a template outlet from a view URL, captured child nodes, or fallback
 content.
 
+Each `*list`, `*for`, and `*if` template must contain exactly one root element;
+whitespace and comments are allowed. Wrap multiple elements in a container.
+Invalid templates throw an error. This applies to HTML and SVG; `*src` fallback
+content can have multiple roots.
+
 Use a unique, stable key for list items that can change or move. Equal unkeyed
 values render separately and match by occurrence. Duplicate explicit keys also
 match by occurrence and emit a warning because their intended identity is
