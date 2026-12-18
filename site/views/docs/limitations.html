@@ -47,19 +47,19 @@
         <code>*list</code> identifies rows by a key field —
         <code>id</code> by default, or a chosen field with
         <code>*list="items?key=field"</code>. Without a key field, a row's
-        identity falls back to a structural JSON snapshot of the item. Two equal
-        items then collapse to a single row, and editing any field changes that
-        row's identity, forcing a teardown and rebuild instead of an in-place
-        update. Supply a stable key whenever list items can repeat or change over
-        time.
+        identity falls back to a structural JSON snapshot of the item. Equal
+        items render separately and match by occurrence, but editing a field
+        changes the snapshot and rebuilds that row. Duplicate explicit keys also
+        match by occurrence and emit a warning because their identity is
+        ambiguous. Supply a unique, stable key when items can change or move.
     </p>
 
-    <h3>SVG source outlets are not yet supported</h3>
+    <h3>SVG source outlets are not supported</h3>
     <p>
         Inline SVG supports <code>$</code> bindings and <code>@</code> events.
         SVG templates support <code>*for</code>, <code>*list</code>, and
-        <code>*if</code>. SVG <code>*src</code> templates are not supported yet
-        and throw an error. Use
+        <code>*if</code>. SVG <code>*src</code> templates are not supported
+        and throw an error; composition outlets belong in data-wrapper views. Use
         <code>$href</code> for links; legacy <code>$xlink:href</code> is not supported.
         See the <a href="/svg">SVG timer</a> for a working example.
     </p>

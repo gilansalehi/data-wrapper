@@ -48,12 +48,45 @@ export const listDirective: DirectiveHandler = ({ el, params, row, wake, cleanup
     const rows    = new Map<unknown, ListRow>();
     const keyProp = params.get('key') || 'id';
     let previousKeys: unknown[] = [];
+    const duplicateSlots = new Map<unknown, symbol[]>();
+    let warnedKeys = new Set<unknown>();
 
     return value => {
         const items  = (Array.isArray(value) ? value : []) as Item[];
         const keyed = items.map(item => ({ item, id: item[keyProp] ?? JSON.stringify(item) }));
-        const active = new Set<unknown>(keyed.map(({ id }) => id));
+        let active = new Set<unknown>(keyed.map(({ id }) => id));
         const fresh: ListRow[] = [];
+
+        // Equal values still need separate DOM rows. Match repeated keys by
+        // occurrence, keeping tokens stable while those occurrences survive.
+        // Duplicate explicit keys are ambiguous, so warn without dropping data.
+        if (active.size !== keyed.length) {
+            const seen = new Map<unknown, number>();
+            const explicit = new Set<unknown>();
+            const warnings = new Set<unknown>();
+            for (const entry of keyed) {
+                const original = entry.id;
+                if (entry.item[keyProp] != null) {
+                    if (explicit.has(original)) warnings.add(original);
+                    explicit.add(original);
+                }
+                const occurrence = seen.get(original) ?? 0;
+                seen.set(original, occurrence + 1);
+                if (occurrence === 0) continue;
+                let slots = duplicateSlots.get(original);
+                if (!slots) duplicateSlots.set(original, slots = []);
+                entry.id = slots[occurrence - 1] ??= Symbol('duplicate list item');
+            }
+            for (const key of warnings) {
+                if (!warnedKeys.has(key)) console.warn('data-wrapper: duplicate list key', key, `(${keyProp}); rows match by occurrence`);
+            }
+            warnedKeys = warnings;
+            for (const key of duplicateSlots.keys()) if ((seen.get(key) ?? 0) < 2) duplicateSlots.delete(key);
+            active = new Set(keyed.map(({ id }) => id));
+        } else {
+            duplicateSlots.clear();
+            warnedKeys.clear();
+        }
 
         // Remove dropped rows before positioning survivors so a deleted row
         // cannot force every following row to move around it.

@@ -64,6 +64,11 @@ a template body based on the truthiness of the bound value. A `*src` directive
 fills a template outlet from a view URL, captured child nodes, or fallback
 content.
 
+Use a unique, stable key for list items that can change or move. Equal unkeyed
+values render separately and match by occurrence. Duplicate explicit keys also
+match by occurrence and emit a warning because their intended identity is
+ambiguous.
+
 Inline SVG supports `$` attribute and text bindings and `@` events, for example
 `<circle $cx="x" $r="radius" @click="select">`. Static SVG classes are
 preserved by `$class`. SVG `<template>` elements support `*for`, `*list`, and

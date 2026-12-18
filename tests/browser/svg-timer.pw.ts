@@ -43,12 +43,17 @@ test('SVG clock, flag timer and stopwatch share controls and displays', async ({
     const faceBox = await timer.locator('.svg-timer__face').boundingBox();
     const dialBox = await timer.locator('.svg-timer__dial').boundingBox();
     if (!faceBox || !dialBox) throw new Error('Missing timer geometry');
+    const handle = timer.locator('.svg-timer__handle');
+    await page.mouse.move(0, 0);
+    await expect(handle).toHaveCSS('filter', 'none');
+    await page.mouse.move(faceBox.x + faceBox.width / 2, faceBox.y + faceBox.height / 2);
+    await expect(handle).not.toHaveCSS('filter', 'none');
     for (const [name, degrees] of [['Start', 45], ['Show digital display', 225], ['Settings', 135]] as const) {
         const box = await timer.getByRole('button', { name }).boundingBox();
         if (!box) throw new Error(`Missing ${name} button`);
         const x = box.x + box.width / 2 - (faceBox.x + faceBox.width / 2);
         const y = box.y + box.height / 2 - (faceBox.y + faceBox.height / 2);
-        expect(Math.hypot(x, y)).toBeCloseTo(dialBox.width * .42, 0);
+        expect(Math.hypot(x, y)).toBeCloseTo(faceBox.width * .47 + 22, 0);
         expect((Math.atan2(x, -y) * 180 / Math.PI + 360) % 360).toBeCloseTo(degrees, 0);
     }
     await expect(timer.getByRole('button', { name: 'Reset' })).toHaveCount(0);
@@ -83,7 +88,7 @@ test('SVG clock, flag timer and stopwatch share controls and displays', async ({
     if (!resetBox) throw new Error('Missing Reset button');
     const resetX = resetBox.x + resetBox.width / 2 - (faceBox.x + faceBox.width / 2);
     const resetY = resetBox.y + resetBox.height / 2 - (faceBox.y + faceBox.height / 2);
-    expect(Math.hypot(resetX, resetY)).toBeCloseTo(dialBox.width * .42, 0);
+    expect(Math.hypot(resetX, resetY)).toBeCloseTo(faceBox.width * .47 + 22, 0);
     expect((Math.atan2(resetX, -resetY) * 180 / Math.PI + 360) % 360).toBeCloseTo(75, 0);
     await expect(timer.locator('.svg-timer__bezel')).toHaveCount(0);
     await expect(timer.getByRole('button', { name: 'Set timer' })).toHaveCount(0);
@@ -163,7 +168,9 @@ test('SVG clock, flag timer and stopwatch share controls and displays', async ({
     await page.keyboard.press('ArrowUp');
     await expect(slider).toHaveCSS('outline-style', 'none');
     await expect(slider.locator('.svg-timer__handle')).toHaveCSS('stroke-width', '3px');
+    await expect(slider.locator('title')).toHaveText('Set timer');
     await expect(slider).toHaveAttribute('aria-valuetext', '1:00');
+    await expect(timer.locator('.svg-timer__face .svg-timer__time')).toHaveText('1:00');
     await expect(timer.locator('.svg-timer__handle')).toHaveCount(1);
     await timer.getByRole('button', { name: 'Start' }).click();
     const timerWedge = timer.locator('.svg-timer__wedge');
@@ -229,6 +236,7 @@ test('SVG clock, flag timer and stopwatch share controls and displays', async ({
     await slider.focus();
     await page.keyboard.press('End');
     await expect(slider).toHaveAttribute('aria-valuetext', '12:00:00');
+    await expect(timer.locator('.svg-timer__face .svg-timer__time')).toHaveText('12:00:00');
     await page.keyboard.press('Home');
     await page.keyboard.press('ArrowUp');
     await timer.getByRole('button', { name: 'Start' }).click();
@@ -257,4 +265,23 @@ test('SVG clock, flag timer and stopwatch share controls and displays', async ({
     await expect(timer.locator('.svg-timer__handle')).toHaveCount(1);
     await page.locator('#svg-source summary').click();
     await expect(page.locator('#svg-source pre code')).toContainText('deadline');
+    for (const width of [1440, 480]) {
+        await page.setViewportSize({ width, height: 900 });
+        const dimensions = await page.locator('#svg-source pre').evaluate(pre => {
+            pre.scrollLeft = pre.scrollWidth;
+            return {
+                panelWidth: pre.getBoundingClientRect().width,
+                sectionWidth: pre.closest('section')!.getBoundingClientRect().width,
+                clientWidth: pre.clientWidth,
+                scrollWidth: pre.scrollWidth,
+                clientHeight: pre.clientHeight,
+                scrollHeight: pre.scrollHeight,
+                scrollLeft: pre.scrollLeft,
+            };
+        });
+        expect(dimensions.panelWidth).toBeLessThanOrEqual(dimensions.sectionWidth);
+        expect(dimensions.scrollWidth).toBeGreaterThan(dimensions.clientWidth);
+        expect(dimensions.scrollLeft).toBeGreaterThan(0);
+        expect(dimensions.scrollHeight).toBe(dimensions.clientHeight);
+    }
 });

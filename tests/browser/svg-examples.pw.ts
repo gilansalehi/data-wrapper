@@ -4,6 +4,10 @@ import path from 'node:path';
 
 const root = new URL('../../site/', import.meta.url);
 test('gallery presents HTML first and supports interactive SVG charts', async ({ page }) => {
+    const unresolved: string[] = [];
+    page.on('console', message => {
+        if (message.type() === 'warning' && message.text().includes('unresolved binding')) unresolved.push(message.text());
+    });
     await page.addInitScript(() => {
         (window as unknown as Window & { importShim: (name: string) => Promise<unknown> }).importShim = name => {
             const maps = [...document.querySelectorAll<HTMLScriptElement>('script[type="importmap"]')];
@@ -25,6 +29,40 @@ test('gallery presents HTML first and supports interactive SVG charts', async ({
     await expect(groups.first().locator(':scope > h3')).toHaveText('HTML examples');
     await expect(groups.last().locator(':scope > h3')).toHaveText('SVG examples');
     await expect(page.locator('#svg-examples .example-card')).toHaveCount(3);
+    expect(unresolved).toEqual([]);
+    for (const width of [1440, 480]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const group of await groups.all()) {
+            const cards = group.locator('.example-card');
+            const first = await cards.nth(0).boundingBox();
+            const second = await cards.nth(1).boundingBox();
+            if (!first || !second) throw new Error('Missing example cards');
+            expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+            expect(second.x).toBeCloseTo(first.x, 0);
+        }
+    }
+    const timerCard = page.locator('#svg-examples .example-card').first();
+    await timerCard.locator('summary').click();
+    await expect(timerCard.locator('pre code')).toContainText('deadline');
+    for (const width of [1440, 480]) {
+        await page.setViewportSize({ width, height: 900 });
+        const dimensions = await timerCard.locator('pre').evaluate(pre => {
+            pre.scrollLeft = pre.scrollWidth;
+            return {
+                panelWidth: pre.getBoundingClientRect().width,
+                cardWidth: pre.closest('.example-card')!.getBoundingClientRect().width,
+                clientWidth: pre.clientWidth,
+                scrollWidth: pre.scrollWidth,
+                clientHeight: pre.clientHeight,
+                scrollHeight: pre.scrollHeight,
+                scrollLeft: pre.scrollLeft,
+            };
+        });
+        expect(dimensions.panelWidth).toBeLessThanOrEqual(dimensions.cardWidth);
+        expect(dimensions.scrollWidth).toBeGreaterThan(dimensions.clientWidth);
+        expect(dimensions.scrollLeft).toBeGreaterThan(0);
+        expect(dimensions.scrollHeight).toBe(dimensions.clientHeight);
+    }
     const chart = page.locator('#svg-examples .svg-chart');
     const bar = chart.getByRole('button', { name: 'Build, 80 points' });
     await expect(bar).toBeVisible();

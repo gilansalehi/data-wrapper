@@ -197,11 +197,46 @@ var listDirective = ({ el, params, row, wake, cleanup }) => {
   const rows = new Map;
   const keyProp = params.get("key") || "id";
   let previousKeys = [];
+  const duplicateSlots = new Map;
+  let warnedKeys = new Set;
   return (value) => {
     const items = Array.isArray(value) ? value : [];
     const keyed = items.map((item) => ({ item, id: item[keyProp] ?? JSON.stringify(item) }));
-    const active = new Set(keyed.map(({ id }) => id));
+    let active = new Set(keyed.map(({ id }) => id));
     const fresh = [];
+    if (active.size !== keyed.length) {
+      const seen = new Map;
+      const explicit = new Set;
+      const warnings = new Set;
+      for (const entry of keyed) {
+        const original = entry.id;
+        if (entry.item[keyProp] != null) {
+          if (explicit.has(original))
+            warnings.add(original);
+          explicit.add(original);
+        }
+        const occurrence = seen.get(original) ?? 0;
+        seen.set(original, occurrence + 1);
+        if (occurrence === 0)
+          continue;
+        let slots = duplicateSlots.get(original);
+        if (!slots)
+          duplicateSlots.set(original, slots = []);
+        entry.id = slots[occurrence - 1] ??= Symbol("duplicate list item");
+      }
+      for (const key of warnings) {
+        if (!warnedKeys.has(key))
+          console.warn("data-wrapper: duplicate list key", key, `(${keyProp}); rows match by occurrence`);
+      }
+      warnedKeys = warnings;
+      for (const key of duplicateSlots.keys())
+        if ((seen.get(key) ?? 0) < 2)
+          duplicateSlots.delete(key);
+      active = new Set(keyed.map(({ id }) => id));
+    } else {
+      duplicateSlots.clear();
+      warnedKeys.clear();
+    }
     for (const [id, r] of rows) {
       if (active.has(id))
         continue;

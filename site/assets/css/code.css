@@ -22,6 +22,25 @@ main section > pre {
     margin: 0;
 }
 
+/* A source viewer can be a grid item through its wrapper. Let that item
+   shrink so the code slab scrolls instead of widening the page. */
+data-wrapper:has(> .source-peek) {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.source-peek {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.source-peek > pre {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
 .pitch__code code,
 .doc-section pre code,
 main section details > pre code,

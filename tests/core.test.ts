@@ -187,6 +187,57 @@ test('*list updates a row in place and removes a dropped row', () => {
     expect(rowText(el)).toEqual(['A']);
 });
 
+test('*list renders equal unkeyed items separately and retains surviving occurrences', () => {
+    let items = [{ label: 'same' }, { label: 'same' }, { label: 'other' }];
+    const el = wrapperWithRuntime({
+        get items() { return items; },
+    });
+    const li = document.createElement('li');
+    li.setAttribute('$text', './label');
+    const ul = document.createElement('ul');
+    ul.append(structuralTemplate('list', 'items', li));
+    el.append(ul);
+    wake(el, rootContext(el));
+    const original = [...el.querySelectorAll('li')];
+    expect(rowText(el)).toEqual(['same', 'same', 'other']);
+
+    items = [{ label: 'other' }, { label: 'same' }, { label: 'same' }];
+    flush();
+    expect([...el.querySelectorAll('li')]).toEqual([original[2], original[0], original[1]]);
+
+    items = [{ label: 'same' }];
+    flush();
+    expect(rowText(el)).toEqual(['same']);
+    expect(el.querySelector('li')).toBe(original[0]);
+});
+
+test('*list renders duplicate explicit keys and warns once while the collision persists', () => {
+    const warning = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        let items = [{ id: 1, label: 'first' }, { id: 1, label: 'second' }];
+        const el = wrapperWithRuntime({
+            get items() { return items; },
+        });
+        const li = document.createElement('li');
+        li.setAttribute('$text', './label');
+        const ul = document.createElement('ul');
+        ul.append(structuralTemplate('list', 'items', li));
+        el.append(ul);
+        wake(el, rootContext(el));
+        expect(rowText(el)).toEqual(['first', 'second']);
+        expect(warning).toHaveBeenCalledTimes(1);
+        const original = [...el.querySelectorAll('li')];
+
+        items = [{ id: 1, label: 'updated first' }, { id: 1, label: 'updated second' }];
+        flush();
+        expect(rowText(el)).toEqual(['updated first', 'updated second']);
+        expect([...el.querySelectorAll('li')]).toEqual(original);
+        expect(warning).toHaveBeenCalledTimes(1);
+    } finally {
+        warning.mockRestore();
+    }
+});
+
 test('*list renders, reorders, and removes rows from a compact template', () => {
     let items = [
         { id: 1, label: 'a' },

@@ -55,7 +55,10 @@
         <code>./label</code> and <code>./done</code> read from the current
         task. By default, list reconciliation uses each item's
         <code>id</code>; pass <code>?key=field</code> when a different field
-        should identify the row.
+        should identify the row. Use unique, stable keys for items that can
+        change or move. Without a key, equal values render separately but are
+        matched by occurrence; duplicate explicit keys also match by occurrence
+        and produce a warning because the intended identity is ambiguous.
     </p>
 
     <h3>Naming the item: <code>*for</code></h3>
