@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
 const files = {
@@ -7,10 +8,13 @@ const files = {
 };
 
 const sizeView = new URL("../site/views/info/size.html", import.meta.url);
+const metricsFile = new URL("../site/data/build-metrics.json", import.meta.url);
+const sourceDir = new URL("../src/lib/", import.meta.url);
 
 type ArtifactSize = {
   raw: number;
   gzip: number;
+  sha256: string;
 };
 
 const measure = (url: URL): ArtifactSize => {
@@ -18,13 +22,26 @@ const measure = (url: URL): ArtifactSize => {
   return {
     raw: bytes.byteLength,
     gzip: gzipSync(bytes, { level: 9 }).byteLength,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
   };
 };
 
 const formatBytes = (bytes: number): string =>
   new Intl.NumberFormat("en-US").format(bytes);
 
+const sourceFiles = readdirSync(sourceDir).filter(name => name.endsWith('.ts')).sort();
+const sourceHash = createHash('sha256');
+let sourceLines = 0;
+for (const name of sourceFiles) {
+  const source = readFileSync(new URL(name, sourceDir), 'utf8');
+  sourceLines += source.split('\n').length - (source.endsWith('\n') ? 1 : 0);
+  sourceHash.update(name).update('\0').update(source).update('\0');
+}
+
 const report = {
+  version: JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string,
+  sourceLines,
+  sourceSha256: sourceHash.digest('hex'),
   esm: measure(files.esm),
   min: measure(files.min),
 };
@@ -47,18 +64,19 @@ const targets = [
 // Target usage feeds the size view's meters: a style string for the fill's
 // --pct custom property, and a matching text label.
 const pct = (value: number, limit: number): number =>
-  Math.min(100, Math.round((value / limit) * 100));
+  Math.round((value / limit) * 100);
+const fill = (value: number, limit: number): number => Math.min(100, pct(value, limit));
 
 const scriptBlock = `<script type="module" data-module="@info/size">
     export const esmBytes = '${formatBytes(report.esm.raw)}';
     export const esmGzipBytes = '${formatBytes(report.esm.gzip)}';
     export const minBytes = '${formatBytes(report.min.raw)}';
     export const minGzipBytes = '${formatBytes(report.min.gzip)}';
-    export const esmRawTarget = '--pct: ${pct(report.esm.raw, TARGETS.esmRaw)}%';
+    export const esmRawTarget = '--pct: ${fill(report.esm.raw, TARGETS.esmRaw)}%';
     export const esmRawPct = '${pct(report.esm.raw, TARGETS.esmRaw)}% of target';
-    export const minRawTarget = '--pct: ${pct(report.min.raw, TARGETS.minRaw)}%';
+    export const minRawTarget = '--pct: ${fill(report.min.raw, TARGETS.minRaw)}%';
     export const minRawPct = '${pct(report.min.raw, TARGETS.minRaw)}% of target';
-    export const minGzipTarget = '--pct: ${pct(report.min.gzip, TARGETS.minGzip)}%';
+    export const minGzipTarget = '--pct: ${fill(report.min.gzip, TARGETS.minGzip)}%';
     export const minGzipPct = '${pct(report.min.gzip, TARGETS.minGzip)}% of target';
 </script>`;
 
@@ -73,6 +91,7 @@ if (!moduleBlockPattern.test(source)) {
 const next = source.replace(moduleBlockPattern, scriptBlock);
 
 writeFileSync(sizeView, next);
+writeFileSync(metricsFile, `${JSON.stringify(report, null, 2)}\n`);
 
 const rows = [
   ["dist/data-wrapper.js", formatBytes(report.esm.raw), formatBytes(report.esm.gzip)],
@@ -100,7 +119,7 @@ for (const target of targets) {
   );
 }
 
-console.log("\nUpdated site/views/info/size.html");
+console.log("\nUpdated site/views/info/size.html and site/data/build-metrics.json");
 
 if (failed) {
   process.exitCode = 1;

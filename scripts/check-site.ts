@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+
 const root = "site";
 const siteOrigin = "https://data-wrapper.org";
 
@@ -10,6 +14,45 @@ const htmlFiles = files.filter(file => file.endsWith(".html"));
 const cssFiles = files.filter(file => file.endsWith(".css"));
 
 const errors: string[] = [];
+
+// Build measurements describe the files the site actually serves. Catch a
+// stale snapshot before deploy instead of displaying old numbers as current.
+const metricsPath = 'site/data/build-metrics.json';
+if (await Bun.file(metricsPath).exists() || await Bun.file('site/dist/data-wrapper.js').exists()) {
+    try {
+        const metrics = await Bun.file(metricsPath).json();
+        const version = (await Bun.file('package.json').json()).version;
+        const names = (await readdir('src/lib')).filter(name => name.endsWith('.ts')).sort();
+        let lines = 0;
+        const sourceHash = createHash('sha256');
+        for (const name of names) {
+            const source = await Bun.file(`src/lib/${name}`).text();
+            lines += source.split('\n').length - (source.endsWith('\n') ? 1 : 0);
+            sourceHash.update(name).update('\0').update(source).update('\0');
+        }
+        if (metrics.version !== version || metrics.sourceLines !== lines || metrics.sourceSha256 !== sourceHash.digest('hex')) {
+            errors.push('build measurements do not match the package version or source; run bun run report');
+        }
+        for (const [key, file] of [['esm', 'data-wrapper.js'], ['min', 'data-wrapper.min.js']] as const) {
+            const bytes = Buffer.from(await Bun.file(`site/dist/${file}`).arrayBuffer());
+            const actual = { raw: bytes.length, gzip: gzipSync(bytes, { level: 9 }).byteLength,
+                sha256: createHash('sha256').update(bytes).digest('hex') };
+            if (metrics[key]?.raw !== actual.raw || metrics[key]?.gzip !== actual.gzip || metrics[key]?.sha256 !== actual.sha256) {
+                errors.push(`build measurements do not match site/dist/${file}; run bun run report`);
+            }
+        }
+        const sizeView = await Bun.file('site/views/info/size.html').text();
+        const format = (value: number) => new Intl.NumberFormat('en-US').format(value);
+        for (const [name, value] of [['esmBytes', metrics.esm.raw], ['esmGzipBytes', metrics.esm.gzip],
+            ['minBytes', metrics.min.raw], ['minGzipBytes', metrics.min.gzip]] as const) {
+            if (!sizeView.includes(`export const ${name} = '${format(value)}';`)) {
+                errors.push(`size display ${name} is stale; run bun run report`);
+            }
+        }
+    } catch (error) {
+        errors.push(`could not verify build measurements: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
 
 // Once a pinned asset is committed, a later site check must not change or
 // remove it. New snapshots are allowed; Git keeps the previous bytes reviewable.

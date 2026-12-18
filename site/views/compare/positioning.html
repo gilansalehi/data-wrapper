@@ -1,4 +1,26 @@
-<script type="module" data-module="@compare/positioning"></script>
+<script type="module" data-module="@compare/positioning">
+    import { action } from 'data-wrapper';
+
+    export default ({ cleanup }) => {
+        let active = true;
+        let buildMetrics = 'Build measurements unavailable.';
+        cleanup(() => { active = false; });
+
+        fetch('/data/build-metrics.json')
+            .then(response => {
+                if (!response.ok) throw new Error(`Build measurements: ${response.status}`);
+                return response.json();
+            })
+            .then(action(report => {
+                if (!active) return;
+                const number = new Intl.NumberFormat('en-US');
+                buildMetrics = `${number.format(report.sourceLines)} TypeScript source lines (including comments and blanks); ${number.format(report.min.raw)} bytes minified and ${number.format(report.min.gzip)} bytes gzipped`;
+            }))
+            .catch(action(() => { if (active) buildMetrics = 'Build measurements unavailable.'; }));
+
+        return { get buildMetrics() { return buildMetrics; } };
+    };
+</script>
 
 <section class="doc-section" id="positioning">
     <h2>Where data-wrapper sits</h2>
@@ -6,9 +28,10 @@
     <p>
         Before comparing anything, be clear about what this is:
         <strong>data-wrapper is an independent, early-stage library, not a
-        full-stack platform.</strong> It is one custom element and about 1,400
-        lines of TypeScript — 18&nbsp;kB minified, ~7&nbsp;kB gzipped, zero
-        dependencies, no build step. This page compares that focused design to
+        full-stack platform.</strong> It is one custom element with no runtime
+        dependencies or required build step. The latest measured local build has
+        <span $text="buildMetrics"></span>. <a href="/info#info-size">See build sizes</a>.
+        This page compares that focused design to
         mature frameworks with large teams, companies, and communities behind
         them. The adoption risks are real, but so is the leverage when the fit
         is right.
@@ -24,8 +47,9 @@
         attribute tokens wire the markup to those exports —
         <code>$prop</code> binds a value, <code>@event</code> dispatches to an
         exported function, and <code>*directive</code> on a
-        <code>&lt;template&gt;</code> controls structure. There are exactly three
-        directives: <code>*list</code> (keyed rows), <code>*if</code>
+        <code>&lt;template&gt;</code> controls structure. The built-in
+        directives include <code>*list</code> and its <code>*for</code> alias
+        (keyed rows), <code>*if</code>
         (conditional block), and <code>*src</code> (composition — load a view by
         URL, or project passed-in nodes).
     </p>
@@ -52,10 +76,9 @@
         <code>flush()</code>), each live component re-reads its
         <em>subscribed</em> exports, compares with <code>Object.is</code>, and
         publishes only the values that changed. No dependency graph, no proxies,
-        no virtual DOM, no compiler. Mutate plain data, and the flush boundary
-        finds it. The cost is proportional to active bindings — cheap for pages
-        and dashboards. Animation-rate state, streaming updates, and very large
-        grids need finer-grained machinery (see the gaps below).
+        no virtual DOM, no compiler. Reassign changed arrays and objects so
+        <code>Object.is</code> can detect them. Flush cost depends on live
+        bindings and workload; see the measurements below for context.
     </p>
 
     <h3>Bindings are URLs</h3>

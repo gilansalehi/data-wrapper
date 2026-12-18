@@ -1,0 +1,15 @@
+{
+  "version": "0.1.1",
+  "sourceLines": 1594,
+  "sourceSha256": "4faac75c7ad2fae55c0dcd53c7ca9ca028ecfcac11810711eaec4d3710fc091d",
+  "esm": {
+    "raw": 37875,
+    "gzip": 11354,
+    "sha256": "ce5c85844d074bc9908f24bd85afc478b393a33517000d010ccfb12c31c3d51a"
+  },
+  "min": {
+    "raw": 21964,
+    "gzip": 8963,
+    "sha256": "955c824fa5babdbbe3aac636461cd7f269ec46e6fe0eff6d8e026098fd228471"
+  }
+}

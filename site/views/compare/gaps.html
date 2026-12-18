@@ -27,9 +27,9 @@
         A flush re-reads <em>every subscribed export of every live component</em>
         and diffs with <code>Object.is</code>. There is no dependency graph to
         narrow the work — that's the trade that keeps the whole reactivity model
-        explainable in one paragraph. At page scale it's invisible. Streaming
-        data, large keyed grids, or animation-rate state belong with Solid,
-        Svelte, or Vue, which update exactly what changed.
+        explainable in one paragraph. The cost depends on the number of live
+        bindings and the workload. Streaming data, large keyed grids, and
+        animation-rate state merit measurement against a finer-grained model.
     </p>
 
     <h3>No server rendering, no hydration</h3>
