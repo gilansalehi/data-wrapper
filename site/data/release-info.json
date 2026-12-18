@@ -25,6 +25,16 @@
         "*list renders duplicate values separately. Duplicate explicit keys warn and match by occurrence; use stable unique keys for reliable identity.",
         "*if, *list, and *for reject templates without exactly one root element instead of silently discarding content. Existing multi-root templates must be wrapped in a single element."
       ]
+    },
+    {
+      "version": "0.1.0",
+      "files": [
+        "data-wrapper.js",
+        "data-wrapper.min.js"
+      ],
+      "notes": [
+        "Archived from the browser builds committed on main at 9e1afe2174ef06b6ab5cee877785b9676012a691, before the 0.1.1 updates. These files were copied from Git without rebuilding."
+      ]
     }
   ]
 }
